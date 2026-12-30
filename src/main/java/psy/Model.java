@@ -7,7 +7,8 @@ import java.util.*;
 record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
              Map<Integer, Map<Integer, Double>> changes, BigDecimal step, int ticks,
              List<String> events, List<Trigger> triggers, List<Update> actions,
-             Map<Integer,Integer> bindings) {
+             Map<Integer,Integer> bindings, Map<Integer,Double> retention,
+             Set<Integer> dynamicWeights) {
     sealed interface Trigger {
         String event();
         boolean fires(int tick, double[] before, double[] now);
@@ -60,6 +61,9 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
                     if (!Double.isFinite(current[i]))
                         throw new IllegalArgumentException("Non-finite " + names.get(i) + " at tick " + tick);
                 }
+                for (int i : dynamicWeights)
+                    if (current[i] < 0)
+                        throw new IllegalArgumentException("Negative weight " + names.get(i) + " at tick " + tick);
                 propagate(current);
             }
 
@@ -71,6 +75,8 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
 
             // All derivatives read the same snapshot.
             System.arraycopy(current, 0, next, 0, current.length);
+            for (var memory : retention.entrySet())
+                next[memory.getKey()] *= memory.getValue();
             for (var rate : rates.entrySet()) {
                 int i = rate.getKey();
                 next[i] += step.doubleValue() * rate.getValue().eval(current);

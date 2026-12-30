@@ -40,15 +40,18 @@ final class Compiler {
     private Model build(FileContext file) {
         var hierarchy = new Hierarchy(file);
         var declarations = hierarchy.collect(ComponentContext::decl);
+        var memories = new HashSet<Integer>();
+        var dynamicWeights = new LinkedHashSet<Integer>();
         double[] initial = new double[declarations.size()];
         for (var item : declarations) {
             var decl = item.node();
-            String name = item.prefix() + decl.ID().getText();
+            String name = item.prefix() + decl.identifier().getText();
             require(!name.equals("time_s") && !slots.containsKey(name), decl, "Duplicate or reserved name " + name);
             int i = slots.size();
             slots.put(name, i);
             if (decl.value() != null) initial[i] = number(decl.value());
             if (decl.kind.getText().equals("state")) pending.add(name);
+            if (decl.kind.getText().equals("memory")) memories.add(i);
             if (decl.kind.getText().equals("input")) inputs.add(name);
         }
         var states = Set.copyOf(pending);
@@ -56,7 +59,7 @@ final class Compiler {
         for (var item : hierarchy.collect(ComponentContext::equation)) {
             var eq = item.node();
             String prefix = item.prefix();
-            String name = prefix + eq.ID().getText();
+            String name = prefix + eq.identifier().getText();
             require(pending.remove(name), eq, "Expected state without a previous equation: " + name);
             rates.put(slots.get(name), expression(eq.expr(), prefix));
         }
@@ -71,7 +74,7 @@ final class Compiler {
             int from = slots.get(source);
             Integer to = slots.get(target);
             if (inputs.contains(target)) {
-                require(link.target.ID().size() > 1 && link.arrow.getText().equals("->")
+                require(link.target.identifier().size() > 1 && link.arrow.getText().equals("->")
                         && link.value() == null && link.parameter == null,
                         link, "Use an unweighted -> to drive a child input");
                 require(bindings.put(to, from) == null, link, "Multiple drivers for " + target);
@@ -80,21 +83,28 @@ final class Compiler {
             require(states.contains(target),
                     link, "Expected state target " + target);
             pending.remove(target);
+            int sign = link.arrow.getText().equals("->") ? 1 : -1;
+            var terms = incoming.computeIfAbsent(to, k -> new ArrayList<>());
             double weight;
             if (link.parameter == null) {
                 weight = link.value() == null ? 1 : number(link.value());
             } else {
                 String name = prefix + link.parameter.getText();
                 Integer slot = slots.get(name);
-                require(slot != null && !inputs.contains(name) && !states.contains(name), link, "Expected weight parameter " + name);
+                require(slot != null && !inputs.contains(name) && !states.contains(name), link, "Expected parameter or memory for weight " + name);
                 weight = initial[slot];
+                if (memories.contains(slot)) {
+                    require(weight >= 0, link, "Negative initial weight " + name);
+                    dynamicWeights.add(slot);
+                    terms.add(v -> sign * v[slot] * v[from]);
+                    continue;
+                }
             }
             require(weight >= 0, link, "Weight must be non-negative");
-            double gain = link.arrow.getText().equals("->") ? weight : -weight;
-            incoming.computeIfAbsent(to, k -> new ArrayList<>()).add(v -> gain * v[from]);
+            terms.add(v -> sign * weight * v[from]);
         }
         // Lower links to derivatives so the simulator uses one shared snapshot.
-        require(!states.isEmpty(), file, "Expected at least one state");
+        require(!states.isEmpty() || !memories.isEmpty(), file, "Expected state or memory");
         incoming.forEach((slot, terms) -> {
             Model.Expr base = rates.getOrDefault(slot, v -> 0);
             rates.put(slot, values -> {
@@ -142,12 +152,23 @@ final class Compiler {
             require(events.contains(event), h, "No trigger for " + event);
             for (var a : h.action()) {
                 Integer i = slots.get(prefix + a.path().getText());
-                require(i != null && rates.containsKey(i), a, "Expected state " + a.path().getText());
+                require(i != null && (rates.containsKey(i) || memories.contains(i)), a, "Expected state or memory " + a.path().getText());
                 actions.add(new Model.Update(event, i, expression(a.expr(), prefix)));
             }
         }
+        var retention = new LinkedHashMap<Integer,Double>();
+        for (var item : hierarchy.collect(ComponentContext::fading)) {
+            var rule = item.node();
+            String name = item.prefix() + rule.path().getText();
+            Integer slot = slots.get(name);
+            require(slot != null && memories.contains(slot), rule, "Expected memory " + name);
+            require(!retention.containsKey(slot), rule, "Duplicate decay for " + name);
+            double halfLife = seconds(rule.duration()).doubleValue();
+            require(halfLife > 0 && Double.isFinite(halfLife), rule, "Invalid half-life");
+            retention.put(slot, Math.pow(0.5, step.doubleValue() / halfLife));
+        }
         return new Model(List.copyOf(slots.keySet()), initial, rates, changes, step, ticks,
-                List.copyOf(events), triggers, actions, resolve(bindings, file));
+                List.copyOf(events), triggers, actions, resolve(bindings, file), retention, dynamicWeights);
     }
 
     // Collapse input chains to their ultimate driver, independent of declaration order.

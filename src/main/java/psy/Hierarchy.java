@@ -12,10 +12,10 @@ final class Hierarchy {
 
     Hierarchy(FileContext file) {
         for (var module : file.component()) {
-            String type = module.ID().getText();
+            String type = module.identifier().getText();
             if (modules.put(type, module) != null) throw error(module, "Duplicate module " + type);
         }
-        String root = file.root == null ? file.component().getLast().ID().getText() : file.root.getText();
+        String root = file.root == null ? file.component().getLast().identifier().getText() : file.root.getText();
         expand(root, "", new HashSet<>(), file);
     }
 
@@ -25,7 +25,7 @@ final class Hierarchy {
         if (!active.add(type)) throw error(site, "Recursive instance " + prefix + type);
         instances.add(new Scoped<>(prefix, module));
         var names = new HashSet<String>();
-        for (var decl : module.decl()) names.add(decl.ID().getText());
+        for (var decl : module.decl()) names.add(decl.identifier().getText());
         for (var child : module.instance()) {
             String name = child.name.getText();
             if (!names.add(name) || name.equals("event"))

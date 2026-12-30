@@ -1,0 +1,27 @@
+module Conditioning {
+    input signal stimulus;
+    input signal punishment;
+    state fear = 0;
+    memory association = 0.1;
+
+    stimulus -> fear weight association;
+    fear -| fear weight 1;
+
+    when punishment crosses above 0.5 { emit reinforcement; }
+    on reinforcement { association += 0.4 * stimulus; }
+
+    decay association half_life 30s;
+}
+
+experiment Learning {
+    // Three identical probes, reinforcement only during the second.
+    at 0s stimulus = 1;
+    at 2s stimulus = 0;
+    at 10s stimulus = 1;
+    at 11s punishment = 1;
+    at 12s punishment = 0;
+    at 12s stimulus = 0;
+    at 20s stimulus = 1;
+    at 22s stimulus = 0;
+    run 41s step 100ms;
+}
