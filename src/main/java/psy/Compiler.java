@@ -66,7 +66,7 @@ final class Compiler {
             if (decl.kind.getText().equals("input")) inputs.add(name);
         }
         var states = Set.copyOf(pending);
-        var rates = new LinkedHashMap<Integer,Model.Expr>();
+        var rates = new LinkedHashMap<Integer,Expr>();
         for (var item : hierarchy.collect(ComponentContext::equation)) {
             var eq = item.node();
             String prefix = item.prefix();
@@ -74,7 +74,7 @@ final class Compiler {
             require(pending.remove(name), eq, "Expected state without a previous equation: " + name);
             rates.put(slots.get(name), expression(eq.expr(), prefix));
         }
-        var incoming = new LinkedHashMap<Integer, List<Model.Expr>>();
+        var incoming = new LinkedHashMap<Integer, List<Expr>>();
         var bindings = new LinkedHashMap<Integer,Integer>();
         for (var item : hierarchy.collect(ComponentContext::connection)) {
             var link = item.node();
@@ -107,22 +107,19 @@ final class Compiler {
                 if (memories.contains(slot) || samples.containsKey(slot)) {
                     require(weight >= 0, link, "Negative initial weight " + name);
                     dynamicWeights.add(slot);
-                    terms.add(v -> sign * v[slot] * v[from]);
+                    var gain = new Expr.Binary("*", new Expr.Constant(sign), new Expr.Slot(slot));
+                    terms.add(new Expr.Binary("*", gain, new Expr.Slot(from)));
                     continue;
                 }
             }
             require(weight >= 0, link, "Weight must be non-negative");
-            terms.add(v -> sign * weight * v[from]);
+            terms.add(new Expr.Binary("*", new Expr.Constant(sign * weight), new Expr.Slot(from)));
         }
         // Lower links to derivatives so the simulator uses one shared snapshot.
         require(!states.isEmpty() || !memories.isEmpty(), file, "Expected state or memory");
         incoming.forEach((slot, terms) -> {
-            Model.Expr base = rates.getOrDefault(slot, v -> 0);
-            rates.put(slot, values -> {
-                double sum = base.eval(values);
-                for (var term : terms) sum += term.eval(values);
-                return sum;
-            });
+            Expr base = rates.getOrDefault(slot, new Expr.Constant(0));
+            rates.put(slot, new Expr.Sum(base, List.copyOf(terms)));
         });
         require(pending.isEmpty(), file, "Expected equation or incoming link for each state " + pending);
         BigDecimal step = seconds(file.duration(1));
@@ -232,28 +229,22 @@ final class Compiler {
         }
     }
 
-    private Model.Expr expression(ExprContext e, String prefix) {
+    private Expr expression(ExprContext e, String prefix) {
         if (e.NUM() != null) {
             double x = number(e);
-            return v -> x;
+            return new Expr.Constant(x);
         }
         if (e.path() != null) {
             Integer i = slots.get(prefix + e.getText());
             require(i != null, e, "Unknown name " + e.getText());
-            return v -> v[i];
+            return new Expr.Slot(i);
         }
         var a = expression(e.expr(0), prefix);
         if (e.op == null) {
-            if (e.start.getText().equals("-")) return v -> -a.eval(v);
+            if (e.start.getText().equals("-")) return new Expr.Negate(a);
             return a;
         }
         var b = expression(e.expr(1), prefix);
-        return switch (e.op.getText()) {
-            case "+" -> v -> a.eval(v) + b.eval(v);
-            case "-" -> v -> a.eval(v) - b.eval(v);
-            case "*" -> v -> a.eval(v) * b.eval(v);
-            case "/" -> v -> a.eval(v) / b.eval(v);
-            default -> throw new AssertionError();
-        };
+        return new Expr.Binary(e.op.getText(), a, b);
     }
 }

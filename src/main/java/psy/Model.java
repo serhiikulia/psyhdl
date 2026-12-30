@@ -16,9 +16,9 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
     sealed interface Trigger {
         List<Outcome> outcomes();
 
-        default String select(SplittableRandom random) {
+        default String select(RunRandom random) {
             if (outcomes().size() == 1) return outcomes().getFirst().event();
-            double draw = random.nextDouble(100);
+            double draw = random.unit() * 100;
             for (var outcome : outcomes())
                 if (draw < outcome.upperPercent()) return outcome.event();
             throw new IllegalStateException("Incomplete probability distribution");
@@ -42,7 +42,6 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
 
     record Update(String event, int slot, Expr delta) {}
 
-    interface Expr { double eval(double[] values); }
 
     private void propagate(double[] values) {
         bindings.forEach((target, source) -> values[target] = values[source]);
@@ -53,12 +52,12 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
         out.print("time_s," + String.join(",", names));
         for (String event : events) out.print(",event." + event);
         out.println();
-        var series = new SplittableRandom(experiment.seed());
+        var series = new RunRandom(experiment.seed());
         for (int i = 0; i < experiment.repeats(); i++)
-            simulateRun(out, i + 1, series.split());
+            simulateRun(out, i + 1, new RunRandom(series.nextLong()));
     }
 
-    private void simulateRun(PrintStream out, int run, SplittableRandom random) {
+    private void simulateRun(PrintStream out, int run, RunRandom random) {
         double[] current = initial.clone();
         for (var entry : experiment.samples().entrySet()) {
             int slot = entry.getKey();

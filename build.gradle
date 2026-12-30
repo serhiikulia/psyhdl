@@ -13,4 +13,8 @@ dependencies {
 }
 generateGrammarSource { arguments += ['-package', 'psy', '-no-listener'] }
 application { mainClass = 'psy.Main' }
-test { useJUnitPlatform() }
+test {
+    useJUnitPlatform()
+    inputs.dir('examples')
+    inputs.property('nativeCompiler', System.getenv('CC') ?: 'cc')
+}
