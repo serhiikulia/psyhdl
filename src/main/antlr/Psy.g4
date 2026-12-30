@@ -1,6 +1,10 @@
 grammar Psy;
-file: 'module' ID '{' decl+ 'continuous' '{' equation+ '}' '}'
+file: 'module' ID '{' decl+ 'continuous' '{' equation+ '}' trigger* handler* '}'
       'experiment' ID '{' change* 'run' duration 'step' duration ';' '}' EOF;
+trigger: ('when' ID 'crosses' direction=('above'|'below') value | 'after' duration)
+         '{' 'emit' eventName=ID ';' '}';
+handler: 'on' ID '{' action+ '}';
+action: ID '+=' expr ';';
 decl: (kind=('state'|'parameter') ID '=' value | kind='input' 'signal' ID) ';';
 value: '-'? NUM;
 equation: 'd' '(' ID ')' '/' 'dt' '=' expr ';';

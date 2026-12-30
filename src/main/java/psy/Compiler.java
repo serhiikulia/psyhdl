@@ -67,7 +67,34 @@ final class Compiler {
             var row = changes.computeIfAbsent(t, k -> new HashMap<>());
             require(row.put(slots.get(name), number(change.value())) == null, change, "Duplicate input change");
         }
-        return new Model(List.copyOf(slots.keySet()), initial, rates, changes, step, ticks);
+        var events = new LinkedHashSet<String>();
+        var triggers = new ArrayList<Model.Trigger>();
+        for (var t : file.trigger()) {
+            String event = t.eventName.getText();
+            events.add(event);
+            if (t.duration() != null) {
+                int at = tick(t.duration(), step);
+                require(at <= ticks, t, "Event after end");
+                triggers.add(new Model.Timer(event, at));
+            } else {
+                String name = t.ID(0).getText();
+                require(slots.containsKey(name), t, "Unknown name " + name);
+                triggers.add(new Model.Crossing(event, slots.get(name), number(t.value()),
+                        t.direction.getText().equals("above")));
+            }
+        }
+        var actions = new ArrayList<Model.Update>();
+        for (var h : file.handler()) {
+            String event = h.ID().getText();
+            require(events.contains(event), h, "No trigger for " + event);
+            for (var a : h.action()) {
+                Integer i = slots.get(a.ID().getText());
+                require(i != null && rates.containsKey(i), a, "Expected state " + a.ID().getText());
+                actions.add(new Model.Update(event, i, expression(a.expr())));
+            }
+        }
+        return new Model(List.copyOf(slots.keySet()), initial, rates, changes, step, ticks,
+                List.copyOf(events), triggers, actions);
     }
 
     private static BigDecimal seconds(DurationContext ctx) {

@@ -1,0 +1,20 @@
+module Response {
+    input signal threat;
+    state fear = 0;
+    state tension = 0;
+    continuous {
+        d(fear)/dt = threat - fear;
+        d(tension)/dt = -0.3 * tension;
+    }
+    when fear crosses above 0.7 { emit avoidance; }
+    when fear crosses below 0.3 { emit calm; }
+    after 5s { emit recovery; }
+
+    on avoidance { tension += 0.2; }
+    on recovery { tension += -0.5 * tension; }
+}
+experiment Pulse {
+    at 1s threat = 1;
+    at 4s threat = 0;
+    run 8s step 100ms;
+}

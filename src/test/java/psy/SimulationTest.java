@@ -53,4 +53,35 @@ class SimulationTest {
     void invalidChange(String change) {
         assertThrows(IllegalArgumentException.class, () -> run(SOURCE.replace("at 500ms u", change)));
     }
+
+    private String events(String rules) {
+        return run(SOURCE.replace("}\nexperiment", rules + "\n}\nexperiment"));
+    }
+
+    @Test void crossingsAndSimultaneousUpdates() {
+        assertEquals("""
+            time_s,u,x,y,event.start,event.low,event.high
+            0.0,0.0,1.0,0.0,1,0,0
+            0.5,2.0,1.5,1.0,0,1,1
+            1.0,2.0,2.75,1.75,0,0,0
+            """, events("""
+                after 0ms { emit start; }
+                when x crosses below 1 { emit low; }
+                when u crosses above 0 { emit high; }
+                after 500ms { emit high; }
+                on high { x += 1; }
+                on low { y += x; }
+                """));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "on missing { x += 1; }",
+        "after 1s { emit end; } on end { u += 1; }",
+        "after 501ms { emit end; }",
+        "when missing crosses above 1 { emit end; }"
+    })
+    void invalidEvents(String rules) {
+        assertThrows(IllegalArgumentException.class, () -> events(rules));
+    }
 }
