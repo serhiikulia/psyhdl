@@ -32,7 +32,7 @@ iframe{padding:0;height:76vh} [hidden]{display:none!important}
 <span id="name"></span><button id="test">✓ Перевірки</button><button id="run">▶ Симуляція</button></header>
 <nav>Модуль <select id="modules" aria-label="Модуль"></select>
 <button id="library">Бібліотека</button><button id="add">＋ Компонент</button><button id="connect">↗ Зв’язок</button>
-<button id="trigger">◇ Подія</button><button id="layout">Вирівняти</button><button id="undo">↶ Скасувати</button></nav>
+<button id="machine">＋ Автомат</button><button id="trigger">◇ Подія</button><button id="layout">Вирівняти</button><button id="undo">↶ Скасувати</button></nav>
 <main><div id="board"><svg id="diagram" aria-label="Схема"></svg></div>
 <aside><h3 id="caption"></h3><div id="fields"></div>
 <button id="apply">Застосувати</button><button id="remove">Видалити</button></aside></main>
@@ -66,7 +66,7 @@ experiment Pulse {
 }`;
 let modules=[], current, selected, parsed=null, saved='', filename, timer, serial=0;
 const positions=new Map(), historyStack=[];
-const colors={input:'#76c0ff',state:'#69dec4',parameter:'#c0a4ff',memory:'#f2c477',event:'#ff9e8b',instance:'#ced7e9'};
+const colors={input:'#76c0ff',state:'#69dec4',parameter:'#c0a4ff',memory:'#f2c477',event:'#ff9e8b',instance:'#ced7e9',machine:'#a7beff',mode:'#7edac7'};
 function status(text,error=false){
     $('status').textContent=text;
     $('status').style.color=error?'#ff9e8b':'#72e6cf';
@@ -116,7 +116,7 @@ function decode(data){
 async function refresh(){
     clearTimeout(timer);
     const id=++serial, text=code.value;
-    for(const key of ['library','add','trigger','connect','modules','layout']) $(key).disabled=true;
+    for(const key of ['library','add','machine','trigger','connect','modules','layout']) $(key).disabled=true;
     parsed=null;
     try{
         const data=await post('graph',text);
@@ -125,10 +125,10 @@ async function refresh(){
         parsed=text;
         const index=Math.max(0,current ? modules.findIndex(m=>m.name===current.name)
             : modules.findIndex(m=>m.kind==='environment'));
-        $('modules').replaceChildren(...modules.map((m,i)=>new Option(m.kind==='environment'?'Environment · '+m.name:m.name,i)));
+        $('modules').replaceChildren(...modules.map((m,i)=>new Option(m.kind==='environment'?'Environment · '+m.name:m.kind==='machine'?'↳ '+m.name:m.name,i)));
         $('modules').value=index;
         current=modules[index];
-        for(const key of ['library','add','trigger','connect','modules','layout']) $(key).disabled=false;
+        for(const key of ['library','add','machine','trigger','connect','modules','layout']) $(key).disabled=false;
         select(null);
         status('Схему оновлено');
     }catch(err){
@@ -139,12 +139,33 @@ async function refresh(){
 }
 function select(item){
     selected=item;
+    const fsm=current.kind==='machine';
+    for(const key of ['machine','library','trigger'])$(key).hidden=fsm;
+    $('add').textContent=fsm?'＋ Стан':'＋ Компонент';
+    $('connect').textContent=fsm?'↗ Перехід':'↗ Зв’язок';
     $('fields').replaceChildren();
     $('remove').hidden=!item || item.start===undefined;
     $('apply').hidden=!item;
     $('caption').textContent=!item?'Властивості':item.kind==='link'?'Зв’язок':'Компонент';
     if(!item) $('fields').textContent='Виберіть вузол або стрілку. Перетягуйте вузли для зміни розташування.';
-    else if(item.kind==='library'){
+    else if(['machine','transition','mode'].includes(item.kind)){
+        $('caption').textContent={machine:'Автомат',transition:'Перехід',mode:'Стан'}[item.kind];
+        const template={
+            machine:'machine phase { initial Idle; state Idle; state Active; transition Idle -> Active after 1s; }',
+            mode:'state NewState;',
+            transition:'transition '+current.items[0].args[0]+' -> '+(current.items[1]||current.items[0]).args[0]+' after 1s;'
+        };
+        field('rule','Код',item.start===undefined?template[item.kind]:[...parsed].slice(item.start,item.end).join(''));
+        if(item.kind==='machine' && item.start!==undefined){
+            const diagram=document.createElement('button');
+            diagram.textContent='Діаграма станів';
+            diagram.onclick=()=>{
+                $('modules').value=modules.findIndex(m=>m.name===current.name+'.'+item.args[0]);
+                $('modules').onchange();
+            };
+            $('fields').append(diagram);
+        }
+    }else if(item.kind==='library'){
         field('type','Стандартний модуль',catalog[0],catalog);
         field('signal','Ім’я екземпляра','');
         $('type').onchange=()=>{
@@ -195,7 +216,7 @@ function field(id,title,value='',options){
 function patch(text, prefix=''){
     if(parsed!==code.value || !selected)return status('Перевірте синтаксис коду',true);
     if(selected.start===undefined && !text.trim())return;
-    const at=selected.start??(selected.kind==='link'?current.link:selected.kind==='event'?current.trigger:current.decl);
+    const at=selected.start??(['link','transition'].includes(selected.kind)?current.link:selected.kind==='event'?current.trigger:current.decl);
     const chars=[...parsed];
     historyStack.push(parsed);
     chars.splice(at,(selected.end??at)-at,(selected.start===undefined?'\n    ':'')+text);
@@ -211,7 +232,7 @@ $('apply').onclick=()=>{
         if(!/^[a-zA-Z_][a-zA-Z_0-9]*$/.test(name))return status('Некоректне ім’я',true);
         patch(type+' '+name+';',imports.has(path)?'':'import '+path+';\n');
     }else if(selected.kind==='link') patch(val('from')+' '+val('op')+' '+val('to')+(val('weight')?' weight '+val('weight'):'')+(val('delay')?' delay '+val('delay'):'')+(val('pulse')?' pulse '+val('pulse'):'')+';');
-    else if(selected.kind==='event') patch(val('rule'));
+    else if(['event','machine','transition','mode'].includes(selected.kind)) patch(val('rule'));
     else{
         const kind=val('kind'), name=val('signal'), value=val('value');
         const typed=name+(val('annotation')?': '+val('annotation'):'');
@@ -221,9 +242,10 @@ $('apply').onclick=()=>{
 $('remove').onclick=()=>patch('');
 $('undo').onclick=()=>{if(historyStack.length){code.value=historyStack.pop();mark();refresh()}};
 $('library').onclick=()=>select({kind:'library',args:[]});
-$('add').onclick=()=>select({kind:'state',args:['','0']});
+$('machine').onclick=()=>select({kind:'machine',args:[]});
+$('add').onclick=()=>select({kind:current.kind==='machine'?'mode':'state',args:['','0']});
 $('trigger').onclick=()=>select({kind:'event',args:[]});
-$('connect').onclick=()=>select({kind:'link',args:['','','->','']});
+$('connect').onclick=()=>select({kind:current.kind==='machine'?'transition':'link',args:['','','->','']});
 $('modules').onchange=()=>{current=modules[+$('modules').value];select(null)};
 $('layout').onclick=()=>{positions.clear();draw()};
 function el(tag,attrs,parent=svg,text){
@@ -240,12 +262,15 @@ function draw(){
     const counts=[0,0,0,0];
     for(const item of current.items){
         const [name,value]=item.args;
-        if(item.kind==='link'){edges.push(item);continue}
+        if(item.kind==='link'||item.kind==='transition'){edges.push(item);continue}
         const event=item.kind==='event', id=event?'event.'+name:name;
         if(event && value)edges.push({kind:'trigger',args:[value,id,'->',''],item});
         const col=event?3:item.kind==='state'||item.kind==='instance'?1+((counts[1]+counts[2])%2):0;
         const key=current.name+':'+id;
-        const pos=positions.get(key)||(current.kind==='environment' && item.kind==='instance'
+        const n=nodes.size;
+        const pos=positions.get(key)||(item.kind==='mode'
+            ? {x:110+([1,2].includes(n%4)?460:0),y:50+Math.floor(n/2)*180}
+            : current.kind==='environment' && item.kind==='instance'
             ? {x:64+(col-1)*440,y:95+counts[col]*160}
             : {x:24+col*235,y:60+counts[col]*135});
         counts[col]++;
@@ -273,7 +298,9 @@ function draw(){
         const bend=(current.kind==='environment'?78:22)+index*40;
         let d;
         if(a===b)d='M'+(a.x+36)+' '+a.y+' c-22 -62 99 -62 77 0';
-        else if(Math.abs(a.x-b.x)<154){
+        else if(edge.kind==='transition' && Math.abs(a.x-b.x)<154){
+            d='M'+(a.x+75)+' '+(a.y+(y<v?64:0))+' L'+(b.x+75)+' '+(b.y+(y<v?0:64));
+        }else if(Math.abs(a.x-b.x)<154){
             const side=Math.max(a.x,b.x)+190+index*25;
             d='M'+(a.x+150)+' '+y+' C'+side+' '+y+' '+side+' '+v+' '+(b.x+150)+' '+v;
         }else d='M'+x+' '+y+' Q'+((x+u)/2)+' '+((y+v)/2+(right?-bend:bend))+' '+u+' '+v;
@@ -287,7 +314,7 @@ function draw(){
         g.onclick=()=>select(edge.item||edge);
     }
     for(const node of nodes.values()){
-        const {x,y,item,name,value}=node,c=colors[item.kind];
+        const {x,y,item,name,value}=node,c=item.kind==='mode'&&value?'#f2c477':colors[item.kind];
         const g=el('g',{class:'node'+(item===selected?' selected':''),transform:'translate('+x+' '+y+')'});
         el('rect',{width:150,height:64,rx:9,fill:'#192737',stroke:c},g);
         el('title',{},g,name+' '+(value||''));

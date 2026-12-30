@@ -7,11 +7,6 @@ record Hypothesis(Kind kind, int line, String text, Condition condition, String 
                   int window, String operator, BigDecimal threshold) {
     enum Kind { ALWAYS, EVENTUALLY, ON, PROBABILITY }
 
-    @FunctionalInterface
-    interface Condition {
-        boolean test(double[] values, Set<String> fired);
-    }
-
     static boolean compare(int order, String op) {
         return switch (op) {
             case "<" -> order < 0;

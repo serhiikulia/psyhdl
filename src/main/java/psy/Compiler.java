@@ -61,7 +61,9 @@ final class Compiler {
         var memories = new HashSet<Integer>();
         var dynamicWeights = new LinkedHashSet<Integer>();
         var ranges = new LinkedHashMap<Integer,Types.Range>();
-        double[] initial = new double[declarations.size()];
+        var definitions = hierarchy.collect(ComponentContext::machine);
+        int modeCount = definitions.stream().mapToInt(d -> d.node().modeDecl().size()).sum();
+        double[] initial = new double[declarations.size() + modeCount];
         for (var item : declarations) {
             var decl = item.node();
             String name = item.prefix() + decl.identifier().getText();
@@ -97,6 +99,18 @@ final class Compiler {
             if (decl.kind.getText().equals("memory")) memories.add(i);
             if (decl.kind.getText().equals("input")) inputs.add(name);
         }
+        // Allocate all flags before compiling guards so sibling machines can refer to each other.
+        for (var item : definitions) {
+            var machine = item.node();
+            String path = item.prefix() + machine.name.getText() + ".";
+            for (var mode : machine.modeDecl()) {
+                String key = path + mode.identifier().getText();
+                require(slots.putIfAbsent(key, slots.size()) == null, mode, "Duplicate state " + key);
+            }
+            String start = path + machine.startState.getText();
+            require(slots.containsKey(start), machine, "Unknown initial state " + start);
+            initial[slots.get(start)] = 1;
+        }
         var states = Set.copyOf(pending);
         var rates = new LinkedHashMap<Integer,Expr>();
         for (var item : hierarchy.collect(ComponentContext::equation)) {
@@ -109,6 +123,21 @@ final class Compiler {
         BigDecimal step = seconds(file.duration(1));
         require(step.doubleValue() > 0 && Double.isFinite(step.doubleValue()), file.duration(1), "Invalid step");
         int ticks = tick(file.duration(0), step);
+        var machines = new ArrayList<Model.Machine>();
+        for (var item : definitions) {
+            var machine = item.node();
+            String path = item.prefix() + machine.name.getText() + ".";
+            var transitions = new ArrayList<Model.Transition>();
+            for (var t : machine.transition()) {
+                Integer from = slots.get(path + t.source.getText());
+                Integer to = slots.get(path + t.target.getText());
+                require(from != null && to != null, t, "Unknown state in " + t.getText());
+                Condition guard = t.condition() == null ? null : condition(t.condition(), item.prefix(), Set.of());
+                int wait = t.interval() == null ? 0 : tick(interval(t.interval(), item.prefix()), step);
+                transitions.add(new Model.Transition(from, to, guard, wait));
+            }
+            machines.add(new Model.Machine(slots.get(path + machine.startState.getText()), transitions));
+        }
         var events = new LinkedHashSet<String>();
         var triggers = new ArrayList<Model.Trigger>();
         for (var item : hierarchy.collect(ComponentContext::trigger)) {
@@ -197,7 +226,7 @@ final class Compiler {
             } else {
                 String name = prefix + link.parameter.getText();
                 Integer slot = slots.get(name);
-                require(slot != null && !inputs.contains(name) && !states.contains(name) && !times.containsKey(name), link, "Expected parameter or memory for weight " + name);
+                require(slot != null && slot < declarations.size() && !inputs.contains(name) && !states.contains(name) && !times.containsKey(name), link, "Expected parameter or memory for weight " + name);
                 weight = initial[slot];
                 if (memories.contains(slot) || samples.containsKey(slot)) {
                     require(weight >= 0, link, "Negative initial weight " + name);
@@ -211,7 +240,7 @@ final class Compiler {
             terms.add(new Expr.Binary("*", new Expr.Constant(sign * weight), new Expr.Slot(from)));
         }
         // Lower links to derivatives so the simulator uses one shared snapshot.
-        require(!states.isEmpty() || !memories.isEmpty() || !pulses.isEmpty(), file, "Expected state, memory or event link");
+        require(!states.isEmpty() || !memories.isEmpty() || !pulses.isEmpty() || !machines.isEmpty(), file, "Expected state, memory, machine or event link");
         incoming.forEach((slot, terms) -> {
             Expr base = rates.getOrDefault(slot, new Expr.Constant(0));
             rates.put(slot, new Expr.Sum(base, List.copyOf(terms)));
@@ -272,11 +301,11 @@ final class Compiler {
             require(threshold == null || threshold.compareTo(BigDecimal.ONE) <= 0, assertion, "Probability must be in [0,1]");
             var predicate = assertion.predicate().condition();
             checks.add(new Hypothesis(kind, assertion.start.getLine(), predicate.getText(),
-                    condition(predicate, events), event, window, comparison, threshold));
+                    condition(predicate, "", events), event, window, comparison, threshold));
         }
         return new Model(List.copyOf(slots.keySet()), initial, rates, changes, step, ticks,
                 List.copyOf(events), triggers, actions, schedules, delays, pulses, resolve(bindings, file), retention, dynamicWeights, ranges,
-                new Model.Experiment(seed, repeats, samples), List.copyOf(checks));
+                new Model.Experiment(seed, repeats, samples), List.copyOf(checks), machines);
     }
 
     private static long integer(Token token, long fallback, long max) {
@@ -331,29 +360,19 @@ final class Compiler {
         }
     }
 
-    private Hypothesis.Condition condition(ConditionContext ctx, Set<String> events) {
+    private Condition condition(ConditionContext ctx, String prefix, Set<String> events) {
         if (ctx.path() != null) {
-            String name = ctx.path().getText();
-            require(events.contains(name), ctx, "Unknown event " + name);
-            return (values, fired) -> fired.contains(name);
+            String name = prefix + ctx.path().getText();
+            require(events.contains(name), ctx, "Unknown event " + name + " (fired is available in assertions)");
+            return new Condition.Fired(name);
         }
         if (ctx.comparison() != null) {
-            Expr lhs = expression(ctx.expr(0), ""), rhs = expression(ctx.expr(1), "");
-            String op = ctx.comparison().getText();
-            return (values, fired) -> {
-                double a = lhs.eval(values), b = rhs.eval(values);
-                require(Double.isFinite(a) && Double.isFinite(b), ctx, "Non-finite assertion operand");
-                return Hypothesis.compare(a == b ? 0 : Double.compare(a, b), op);
-            };
+            return new Condition.Comparison(expression(ctx.expr(0), prefix), ctx.comparison().getText(),
+                    expression(ctx.expr(1), prefix), ctx.start.getLine());
         }
-        var left = condition(ctx.condition(0), events);
-        if (ctx.op == null) {
-            if (ctx.start.getText().equals("!")) return (v, f) -> !left.test(v, f);
-            return left;
-        }
-        var right = condition(ctx.condition(1), events);
-        if (ctx.op.getText().equals("&&")) return (v, f) -> left.test(v, f) && right.test(v, f);
-        return (v, f) -> left.test(v, f) || right.test(v, f);
+        var left = condition(ctx.condition(0), prefix, events);
+        if (ctx.op == null) return ctx.start.getText().equals("!") ? new Condition.Not(left) : left;
+        return new Condition.Logical(left, ctx.op.getText(), condition(ctx.condition(1), prefix, events));
     }
 
     private Expr expression(ExprContext e, String prefix) {

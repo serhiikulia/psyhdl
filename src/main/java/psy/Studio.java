@@ -79,7 +79,7 @@ final class Studio {
         for (var module : file.component()) {
             int declarations = 0, links = 0, triggers = 0;
             for (var child : module.children) {
-                if (child instanceof DeclContext || child instanceof InstanceContext)
+                if (child instanceof DeclContext || child instanceof InstanceContext || child instanceof MachineContext)
                     declarations = ((ParserRuleContext) child).stop.getStopIndex() + 1;
                 if (child instanceof TriggerContext t) triggers = t.stop.getStopIndex() + 1;
                 if (child instanceof ConnectionContext link) links = link.stop.getStopIndex() + 1;
@@ -92,6 +92,8 @@ final class Studio {
                 .append(declarations).append('\t').append(links).append('\t').append(Math.max(links, triggers))
                 .append('\t').append(module.start.getText()).append('\n');
             for (var child : module.children) {
+                if (child instanceof MachineContext m)
+                    entry(out, m, "machine", m.name.getText(), m.startState.getText());
                 if (child instanceof DeclContext d)
                     entry(out, d, d.kind.getText(), d.identifier().getText(),
                         d.value() != null ? d.value().getText() : d.distribution() != null ? d.distribution().getText()
@@ -110,6 +112,19 @@ final class Studio {
                     if (t.eventName != null) entry(out, t, "event", t.eventName.getText(), from);
                     for (var b : t.branch()) entry(out, t, "event", b.identifier().getText(), from);
                 }
+            }
+            for (var m : module.machine()) {
+                int declEnd = m.modeDecl().getLast().stop.getStopIndex() + 1;
+                out.append("module\t").append(module.identifier().getText()).append('.').append(m.name.getText())
+                        .append('\t').append(declEnd).append('\t').append(m.stop.getStartIndex())
+                        .append("\t0\tmachine\n");
+                for (var mode : m.modeDecl()) {
+                    String name = mode.identifier().getText();
+                    entry(out, mode, "mode", name, name.equals(m.startState.getText()) ? "initial" : "");
+                }
+                for (var t : m.transition())
+                    entry(out, t, "transition", t.source.getText(), t.target.getText(), "->",
+                            t.condition() == null ? "after " + t.interval().getText() : t.condition().getText());
             }
         }
         return out.toString();

@@ -8,7 +8,20 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
              Map<Integer, Map<Integer, Double>> changes, BigDecimal step, int ticks,
              List<String> events, List<Trigger> triggers, List<Update> actions,
              List<Schedule> schedules, List<Delay> delays, List<Pulse> pulses, Map<Integer,Integer> bindings, Map<Integer,Double> retention,
-             Set<Integer> dynamicWeights, Map<Integer,Types.Range> ranges, Experiment experiment, List<Hypothesis> checks) {
+             Set<Integer> dynamicWeights, Map<Integer,Types.Range> ranges, Experiment experiment, List<Hypothesis> checks,
+             List<Machine> machines) {
+    record Transition(int from, int to, Condition guard, int delay) {}
+    record Machine(int initialSlot, List<Transition> transitions) {
+        int select(int active, int elapsed, double[] values) {
+            for (var t : transitions) {
+                if (active != t.from()) continue;
+                if (t.guard() == null ? elapsed >= t.delay() : t.guard().test(values, Set.of()))
+                    return t.to();
+            }
+            return -1;
+        }
+    }
+
     record Experiment(long seed, int repeats, Map<Integer,Normal> samples) {}
     record Normal(double mean, double sigma) {}
     record Outcome(String event, double upperPercent, int lag) {}
@@ -102,6 +115,8 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
             current[slot] = sample;
         }
         double[] next = current.clone();
+        int[] active = machines.stream().mapToInt(Machine::initialSlot).toArray();
+        int[] entered = new int[active.length], targets = new int[active.length];
         var fired = new HashSet<String>();
         for (int tick = 0; tick <= ticks; tick++) {
             for (var change : changes.getOrDefault(tick, Map.of()).entrySet())
@@ -120,6 +135,20 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
                 current[slot] = bounded(slot, tick < input.getValue() ? 1 : 0, tick);
             }
             propagate(current, tick);
+
+            if (!machines.isEmpty()) {
+                // Decide from one shared snapshot, then commit all transitions.
+                for (int i = 0; i < active.length; i++)
+                    targets[i] = machines.get(i).select(active[i], tick - entered[i], current);
+                for (int i = 0; i < active.length; i++) {
+                    if (targets[i] < 0) continue;
+                    current[active[i]] = 0;
+                    active[i] = targets[i];
+                    current[active[i]] = 1;
+                    entered[i] = tick;
+                }
+                propagate(current, tick);
+            }
 
             // After the buffer swap, next still holds the previous tick.
             fired.clear();

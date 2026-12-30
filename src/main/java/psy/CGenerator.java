@@ -95,6 +95,37 @@ final class CGenerator {
         };
     }
 
+    private String guard(Condition condition) {
+        return switch (condition) {
+            case Condition.Comparison c -> "(finite_operand(" + expr(c.left(), "v") + ") " + c.op()
+                    + " finite_operand(" + expr(c.right(), "v") + "))";
+            case Condition.Logical c -> "(" + guard(c.left()) + " " + c.op() + " " + guard(c.right()) + ")";
+            case Condition.Not c -> "(!" + guard(c.operand()) + ")";
+            case Condition.Fired ignored -> throw new IllegalArgumentException("fired requires an assertion");
+        };
+    }
+
+    private void advanceMachines() {
+        if (m.machines().isEmpty()) return;
+        for (int i = 0; i < m.machines().size(); i++) {
+            line("            int target" + i + " = -1;");
+            for (var t : m.machines().get(i).transitions()) {
+                String test = t.guard() == null ? "tick - entered" + i + " >= " + t.delay() : guard(t.guard());
+                line("            if (target" + i + " < 0 && active" + i + " == " + t.from() + " && "
+                        + test + ") target" + i + " = " + t.to() + ";");
+            }
+        }
+        for (int i = 0; i < m.machines().size(); i++) {
+            line("            if (target" + i + " >= 0) {");
+            line("                v[active" + i + "] = 0;");
+            line("                active" + i + " = target" + i + ";");
+            line("                v[active" + i + "] = 1;");
+            line("                entered" + i + " = tick;");
+            line("            }");
+        }
+        propagate();
+    }
+
     private void propagate() {
         m.bindings().forEach((to, from) -> {
             line("            v[" + to + "] = v[" + from + "];");
@@ -153,7 +184,17 @@ final class CGenerator {
                 #include <math.h>
                 #include <stdint.h>
                 #include <stdio.h>
+                #include <stdlib.h>
                 #include <string.h>
+                """);
+        if (!m.machines().isEmpty()) line("""
+                [[maybe_unused]] static double finite_operand(double x) {
+                    if (!isfinite(x)) {
+                        fputs("Non-finite transition operand\\n", stderr);
+                        exit(1);
+                    }
+                    return x;
+                }
                 """);
         if (stochastic) {
             try (var in = CGenerator.class.getResourceAsStream("/random.c")) {
@@ -173,6 +214,10 @@ final class CGenerator {
         line("    for (long long run = 1; run <= " + exp.repeats() + "; ++run) {");
         line("        long long tick = 0;");
         if (stochastic) line("        uint64_t rng = next_word(&series);");
+        for (int i = 0; i < m.machines().size(); i++) {
+            line("        int active" + i + " = " + m.machines().get(i).initialSlot() + ";");
+            line("        [[maybe_unused]] long long entered" + i + " = 0;");
+        }
         pulseStorage();
         queues.forEach((id, size) -> {
             line("        static unsigned char queue" + id + "[" + size + "];");
@@ -200,6 +245,7 @@ final class CGenerator {
         }
         receivePulses();
         propagate();
+        advanceMachines();
         queues.forEach((id, size) -> {
             String cell = "queue" + id + "[tick % " + size + "]";
             line("            fired[" + id + "] = " + cell + ";");

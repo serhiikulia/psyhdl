@@ -1,0 +1,31 @@
+agent Person {
+    input signal frustration: real [0..1] clamp;
+    parameter cooldown: time = 10s;
+
+    machine emotion {
+        initial Calm;
+        state Calm;
+        state Irritated;
+        state Angry;
+        state Recovering;
+
+        transition Calm -> Irritated when frustration > 0.3;
+        transition Irritated -> Angry when frustration > 0.7;
+        transition Angry -> Recovering after cooldown;
+        transition Recovering -> Calm when frustration < 0.2;
+    }
+
+    when emotion.Angry crosses above 0.5 { emit escalation; }
+    when emotion.Recovering crosses above 0.5 { emit recovery; }
+}
+
+experiment Cycle {
+    at 1s frustration = 0.4;
+    at 3s frustration = 0.9;
+    at 14s frustration = 0.1;
+    run 15s step 100ms;
+
+    assert always { emotion.Calm + emotion.Irritated + emotion.Angry + emotion.Recovering == 1; }
+    assert eventually within 3s { fired(escalation); }
+    assert on escalation { eventually within 10s { fired(recovery); } }
+}

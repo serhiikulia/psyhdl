@@ -29,6 +29,11 @@ final class Hierarchy {
         instances.add(new Scoped<>(prefix, module));
         var names = new HashSet<String>();
         for (var decl : module.decl()) names.add(decl.identifier().getText());
+        for (var machine : module.machine()) {
+            String name = machine.name.getText();
+            if (!names.add(name) || name.equals("event"))
+                throw error(machine, "Duplicate or reserved machine " + prefix + name);
+        }
         for (var child : module.instance()) {
             String name = child.name.getText();
             if (!names.add(name) || name.equals("event"))
