@@ -1,0 +1,12 @@
+// Illustrative model. Coefficients are hypothetical.
+import cognition.Appraisal;
+module Shame {
+    input signal criticism;
+    parameter sensitivity = 0.6;
+    state level = 0;
+    Appraisal appraisal { gain = 0.8; }
+    continuous {
+        d(level)/dt = sensitivity * appraisal.intensity * (1 - level) - 0.5 * level;
+    }
+    criticism -> appraisal.criticism;
+}

@@ -19,7 +19,8 @@ public class Main {
             System.exit(2);
         }
         try {
-            var model = Compiler.compile(CharStreams.fromPath(Path.of(args[1])));
+            Path source = Path.of(args[1]);
+            var model = Compiler.compile(CharStreams.fromPath(source), source.toAbsolutePath().getParent());
             if (compile) System.out.println(CGenerator.write(model, Path.of(args[1])));
             else if (args[0].equals("check")) System.out.println("OK");
             else if (args[0].equals("view")) Viewer.open(model, Path.of(args[1]));

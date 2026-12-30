@@ -7,30 +7,23 @@ import psy.PsyParser.*;
 
 final class Hierarchy {
     record Scoped<T>(String prefix, T node) {}
-    private final Map<String, ComponentContext> modules = new HashMap<>();
+    private final Imports imports;
+    private final Map<String,SettingContext> settings = new HashMap<>();
+
+    SettingContext setting(String name) { return settings.get(name); }
     private final List<Scoped<ComponentContext>> instances = new ArrayList<>();
 
-    Hierarchy(FileContext file) {
-        for (var inclusion : file.inclusion()) {
-            String path = inclusion.qualified().getText();
-            if (!StandardLibrary.paths.contains(path))
-                throw error(inclusion, "Unknown library module " + path);
-            var imported = StandardLibrary.load(path);
-            if (modules.putIfAbsent(imported.identifier().getText(), imported) != null)
-                throw error(inclusion, "Duplicate import " + path);
-        }
-        for (var module : file.component()) {
-            String type = module.identifier().getText();
-            if (modules.put(type, module) != null) throw error(module, "Duplicate module " + type);
-        }
+    Hierarchy(FileContext file, java.nio.file.Path directory) {
+        imports = new Imports(directory);
+        var modules = imports.register(file.inclusion(), file.component());
         String root = file.root == null ? file.component().getLast().identifier().getText() : file.root.getText();
-        expand(root, "", new HashSet<>(), file);
+        var entry = modules.get(root);
+        if (entry == null) throw error(file, "Unknown module " + root);
+        expand(entry, "", new HashSet<>(), file);
     }
 
-    private void expand(String type, String prefix, Set<String> active, ParserRuleContext site) {
-        var module = modules.get(type);
-        if (module == null) throw error(site, "Unknown module " + type);
-        if (!active.add(type)) throw error(site, "Recursive instance " + prefix + type);
+    private void expand(ComponentContext module, String prefix, Set<ComponentContext> active, ParserRuleContext site) {
+        if (!active.add(module)) throw error(site, "Recursive instance " + prefix);
         instances.add(new Scoped<>(prefix, module));
         var names = new HashSet<String>();
         for (var decl : module.decl()) names.add(decl.identifier().getText());
@@ -38,9 +31,20 @@ final class Hierarchy {
             String name = child.name.getText();
             if (!names.add(name) || name.equals("event"))
                 throw error(child, "Duplicate or reserved instance " + prefix + name);
-            expand(child.type.getText(), prefix + name + ".", active, child);
+            var target = imports.resolve(module, child.type.getText());
+            if (target == null) throw error(child, "Unknown module " + child.type.getText());
+            String path = prefix + name + ".";
+            for (var setting : child.setting()) {
+                String key = setting.identifier().getText();
+                boolean parameter = target.decl().stream().anyMatch(d ->
+                        d.kind.getText().equals("parameter") && d.identifier().getText().equals(key));
+                if (!parameter) throw error(setting, "Expected parameter " + path + key);
+                if (settings.putIfAbsent(path + key, setting) != null)
+                    throw error(setting, "Duplicate parameter override " + path + key);
+            }
+            expand(target, path, active, child);
         }
-        active.remove(type);
+        active.remove(module);
     }
 
     <T> List<Scoped<T>> collect(Function<ComponentContext,List<T>> select) {

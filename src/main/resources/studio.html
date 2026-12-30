@@ -165,7 +165,11 @@ function select(item){
         field('kind','Тип',item.kind,['input','state','parameter','memory','instance']);
         field('signal','Ім’я',item.args[0]);
         field('value','Значення або тип модуля',item.args[1]);
-        $('kind').onchange=()=>{$('value').parentNode.hidden=$('kind').value==='input'};
+        field('settings','Параметри (напр. sensitivity = 0.95;)',item.args[2]||'');
+        $('kind').onchange=()=>{
+            $('value').parentNode.hidden=$('kind').value==='input';
+            $('settings').parentNode.hidden=$('kind').value!=='instance';
+        };
         $('kind').onchange();
     }
     draw();
@@ -173,7 +177,7 @@ function select(item){
 function field(id,title,value='',options){
     const label=document.createElement('label');
     label.textContent=title;
-    const input=document.createElement(options?'select':id==='rule'?'textarea':'input');
+    const input=document.createElement(options?'select':['rule','settings'].includes(id)?'textarea':'input');
     if(options)input.append(...options.map(x=>new Option(x,x)));
     if(id==='rule')input.rows=6;
     input.id=id;
@@ -203,7 +207,7 @@ $('apply').onclick=()=>{
     else if(selected.kind==='event') patch(val('rule'));
     else{
         const kind=val('kind'), name=val('signal'), value=val('value');
-        patch(kind==='input'?'input signal '+name+';':kind==='instance'?value+' '+name+';':kind+' '+name+' = '+value+';');
+        patch(kind==='input'?'input signal '+name+';':kind==='instance'?value+' '+name+(val('settings')?' { '+val('settings')+' }':';'):kind+' '+name+' = '+value+';');
     }
 };
 $('remove').onclick=()=>patch('');

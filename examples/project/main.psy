@@ -1,0 +1,19 @@
+import emotions.Shame;
+import psy.emotions.Fear;
+
+agent Comparison {
+    input signal stimulus;
+    Shame low { sensitivity = 0.25; }
+    Shame high { sensitivity = 0.95; }
+    Fear fear { sensitivity = 0.7; }
+
+    stimulus -> low.criticism;
+    stimulus -> high.criticism;
+    stimulus -> fear.threat;
+}
+
+experiment Pulse {
+    at 1s stimulus = 1;
+    at 5s stimulus = 0;
+    run 12s step 100ms;
+}

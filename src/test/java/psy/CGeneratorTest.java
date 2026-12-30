@@ -14,9 +14,10 @@ class CGeneratorTest {
     @TempDir Path dir;
 
     @ParameterizedTest
-    @ValueSource(strings = {"behavior", "conditioning", "connections", "events", "fear", "feedback", "person", "library"})
+    @ValueSource(strings = {"behavior", "conditioning", "connections", "events", "fear", "feedback", "person", "library", "project/main"})
     void nativeMatchesJava(String example) throws Exception {
-        var model = Compiler.compile(CharStreams.fromPath(Path.of("examples", example + ".psy")));
+        Path input = Path.of("examples", example + ".psy");
+        var model = Compiler.compile(CharStreams.fromPath(input), input.getParent());
         String cc = System.getenv().getOrDefault("CC", "cc");
         Path source = dir.resolve("model.c"), exe = dir.resolve("model");
         Path log = dir.resolve("cc.log"), actual = dir.resolve("native.csv"), expected = dir.resolve("java.csv");

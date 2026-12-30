@@ -1,0 +1,6 @@
+module Appraisal {
+    input signal criticism;
+    parameter gain = 1;
+    state intensity = 0;
+    continuous { d(intensity)/dt = 2 * (gain * criticism - intensity); }
+}

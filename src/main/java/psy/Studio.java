@@ -37,7 +37,8 @@ final class Studio {
                         if (path.equals("/graph")) {
                             reply(exchange, 200, "text/plain", graph(text));
                         } else if (path.equals("/simulate")) {
-                            var model = Compiler.compile(CharStreams.fromString(text));
+                            var model = Compiler.compile(CharStreams.fromString(text),
+                                    file == null ? null : file.toAbsolutePath().getParent());
                             var buffer = new ByteArrayOutputStream();
                             Viewer.render(model, "Studio", new PrintStream(buffer, false, UTF_8));
                             reply(exchange, 200, "text/html", buffer.toString(UTF_8));
@@ -90,7 +91,9 @@ final class Studio {
                     entry(out, d, d.kind.getText(), d.identifier().getText(),
                         d.value() != null ? d.value().getText() : d.distribution() != null ? d.distribution().getText() : "");
                 if (child instanceof InstanceContext i)
-                    entry(out, i, "instance", i.name.getText(), i.type.getText());
+                    entry(out, i, "instance", i.name.getText(), i.type.getText(),
+                            i.setting().stream().map(SettingContext::getText)
+                                .collect(java.util.stream.Collectors.joining(" ")));
                 if (child instanceof ConnectionContext c)
                     entry(out, c, "link", c.source.getText(), c.target.getText(), c.arrow.getText(),
                             c.value() != null ? c.value().getText() : c.parameter != null ? c.parameter.getText() : "");

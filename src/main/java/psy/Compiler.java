@@ -1,6 +1,7 @@
 package psy;
 
 import java.math.BigDecimal;
+import java.nio.file.Path;
 import java.util.*;
 import org.antlr.v4.runtime.*;
 import psy.PsyParser.*;
@@ -11,7 +12,11 @@ final class Compiler {
     private final Set<String> pending = new LinkedHashSet<>();
 
     static Model compile(CharStream source) {
-        return new Compiler().build(parse(source));
+        return compile(source, null);
+    }
+
+    static Model compile(CharStream source, Path directory) {
+        return new Compiler().build(parse(source), directory);
     }
 
     static FileContext parse(CharStream source) {
@@ -45,8 +50,8 @@ final class Compiler {
         return x;
     }
 
-    private Model build(FileContext file) {
-        var hierarchy = new Hierarchy(file);
+    private Model build(FileContext file, Path directory) {
+        var hierarchy = new Hierarchy(file, directory);
         long seed = integer(file.seedValue, 0, Long.MAX_VALUE);
         int repeats = (int) integer(file.repetitions, 1, Integer.MAX_VALUE);
         require(repeats > 0, file, "repeat must be positive");
@@ -62,9 +67,11 @@ final class Compiler {
             require(!name.equals("time_s") && !slots.containsKey(name), decl, "Duplicate or reserved name " + name);
             int i = slots.size();
             slots.put(name, i);
-            if (decl.value() != null) initial[i] = number(decl.value());
-            if (decl.distribution() != null) {
-                var dist = decl.distribution();
+            var setting = hierarchy.setting(name);
+            var value = setting == null ? decl.value() : setting.value();
+            var dist = setting == null ? decl.distribution() : setting.distribution();
+            if (value != null) initial[i] = number(value);
+            if (dist != null) {
                 double sigma = number(dist.value(1));
                 require(sigma >= 0, dist, "Negative standard deviation");
                 samples.put(i, new Model.Normal(number(dist.value(0)), sigma));
