@@ -1,15 +1,20 @@
 grammar Psy;
-file: component+ 'experiment' identifier ('for' root=identifier)? '{' change* 'run' duration 'step' duration ';' '}' EOF;
+file: component+ 'experiment' identifier ('for' root=identifier)? '{'
+      ('seed' seedValue=NUM ';')? ('repeat' repetitions=NUM ';')? change* 'run' duration 'step' duration ';' '}' EOF;
 component: 'module' identifier '{' (decl | instance)+ ('continuous' '{' equation+ '}')? connection* trigger* handler* fading* '}';
 fading: 'decay' path 'half_life' duration ';';
 instance: type=identifier name=identifier ';';
 path: identifier ('.' identifier)*;
 connection: source=path arrow=('->'|'-|') target=path ('weight' (value | parameter=path))? ';';
 trigger: ('when' path 'crosses' direction=('above'|'below') value | 'after' duration)
-         '{' 'emit' eventName=identifier ';' '}';
+         '{' ('emit' eventName=identifier ';' | 'choose' '{' branch+ '}') '}';
+branch: NUM '%' ':' 'emit' identifier ';';
 handler: 'on' path '{' action+ '}';
 action: path '+=' expr ';';
-decl: (kind=('state'|'parameter'|'memory') identifier '=' value | kind='input' 'signal' identifier) ';';
+decl: (kind=('state'|'memory') identifier '=' value
+     | kind='parameter' identifier '=' (value | distribution)
+     | kind='input' 'signal' identifier) ';';
+distribution: 'normal' '(' value ',' value ')';
 value: '-'? NUM;
 equation: 'd' '(' identifier ')' '/' 'dt' '=' expr ';';
 expr: '-' expr

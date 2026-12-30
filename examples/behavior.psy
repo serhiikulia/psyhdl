@@ -1,0 +1,19 @@
+module Behavior {
+    input signal obstacle;
+    parameter sensitivity = normal(0.7, 0.1);
+    state frustration = 0;
+    obstacle -> frustration weight sensitivity;
+    when frustration crosses above 0.8 {
+        choose {
+            40%: emit aggression;
+            35%: emit withdrawal;
+            25%: emit problem_solving;
+        }
+    }
+}
+experiment BehaviorStudy {
+    seed 42;
+    repeat 1000;
+    at 0s obstacle = 1;
+    run 3s step 100ms;
+}

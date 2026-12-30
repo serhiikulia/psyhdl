@@ -39,6 +39,10 @@ final class Compiler {
 
     private Model build(FileContext file) {
         var hierarchy = new Hierarchy(file);
+        long seed = integer(file.seedValue, 0, Long.MAX_VALUE);
+        int repeats = (int) integer(file.repetitions, 1, Integer.MAX_VALUE);
+        require(repeats > 0, file, "repeat must be positive");
+        var samples = new LinkedHashMap<Integer,Model.Normal>();
         var declarations = hierarchy.collect(ComponentContext::decl);
         var memories = new HashSet<Integer>();
         var dynamicWeights = new LinkedHashSet<Integer>();
@@ -46,10 +50,17 @@ final class Compiler {
         for (var item : declarations) {
             var decl = item.node();
             String name = item.prefix() + decl.identifier().getText();
+            require(repeats == 1 || !name.equals("run_id"), decl, "Reserved CSV column run_id");
             require(!name.equals("time_s") && !slots.containsKey(name), decl, "Duplicate or reserved name " + name);
             int i = slots.size();
             slots.put(name, i);
             if (decl.value() != null) initial[i] = number(decl.value());
+            if (decl.distribution() != null) {
+                var dist = decl.distribution();
+                double sigma = number(dist.value(1));
+                require(sigma >= 0, dist, "Negative standard deviation");
+                samples.put(i, new Model.Normal(number(dist.value(0)), sigma));
+            }
             if (decl.kind.getText().equals("state")) pending.add(name);
             if (decl.kind.getText().equals("memory")) memories.add(i);
             if (decl.kind.getText().equals("input")) inputs.add(name);
@@ -93,7 +104,7 @@ final class Compiler {
                 Integer slot = slots.get(name);
                 require(slot != null && !inputs.contains(name) && !states.contains(name), link, "Expected parameter or memory for weight " + name);
                 weight = initial[slot];
-                if (memories.contains(slot)) {
+                if (memories.contains(slot) || samples.containsKey(slot)) {
                     require(weight >= 0, link, "Negative initial weight " + name);
                     dynamicWeights.add(slot);
                     terms.add(v -> sign * v[slot] * v[from]);
@@ -131,16 +142,26 @@ final class Compiler {
         for (var item : hierarchy.collect(ComponentContext::trigger)) {
             var t = item.node();
             String prefix = item.prefix();
-            String event = prefix + t.eventName.getText();
-            events.add(event);
+            var outcomes = new ArrayList<Model.Outcome>();
+            if (t.eventName != null) {
+                outcomes.add(new Model.Outcome(prefix + t.eventName.getText(), 100));
+            } else {
+                BigDecimal total = BigDecimal.ZERO;
+                for (var branch : t.branch()) {
+                    total = total.add(new BigDecimal(branch.NUM().getText()));
+                    outcomes.add(new Model.Outcome(prefix + branch.identifier().getText(), total.doubleValue()));
+                }
+                require(total.compareTo(BigDecimal.valueOf(100)) == 0, t, "Probabilities must sum to 100%");
+            }
+            for (var outcome : outcomes) events.add(outcome.event());
             if (t.duration() != null) {
                 int at = tick(t.duration(), step);
                 require(at <= ticks, t, "Event after end");
-                triggers.add(new Model.Timer(event, at));
+                triggers.add(new Model.Timer(outcomes, at));
             } else {
                 String name = prefix + t.path().getText();
                 require(slots.containsKey(name), t, "Unknown name " + name);
-                triggers.add(new Model.Crossing(event, slots.get(name), number(t.value()),
+                triggers.add(new Model.Crossing(outcomes, slots.get(name), number(t.value()),
                         t.direction.getText().equals("above")));
             }
         }
@@ -168,7 +189,19 @@ final class Compiler {
             retention.put(slot, Math.pow(0.5, step.doubleValue() / halfLife));
         }
         return new Model(List.copyOf(slots.keySet()), initial, rates, changes, step, ticks,
-                List.copyOf(events), triggers, actions, resolve(bindings, file), retention, dynamicWeights);
+                List.copyOf(events), triggers, actions, resolve(bindings, file), retention, dynamicWeights,
+                new Model.Experiment(seed, repeats, samples));
+    }
+
+    private static long integer(Token token, long fallback, long max) {
+        if (token == null) return fallback;
+        try {
+            long value = Long.parseLong(token.getText());
+            if (value <= max) return value;
+        } catch (NumberFormatException ignored) {
+            // Report the source line for both malformed and oversized integers.
+        }
+        throw new IllegalArgumentException(token.getLine() + ": Expected an integer up to " + max);
     }
 
     // Collapse input chains to their ultimate driver, independent of declaration order.

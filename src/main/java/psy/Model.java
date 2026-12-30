@@ -8,19 +8,32 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
              Map<Integer, Map<Integer, Double>> changes, BigDecimal step, int ticks,
              List<String> events, List<Trigger> triggers, List<Update> actions,
              Map<Integer,Integer> bindings, Map<Integer,Double> retention,
-             Set<Integer> dynamicWeights) {
+             Set<Integer> dynamicWeights, Experiment experiment) {
+    record Experiment(long seed, int repeats, Map<Integer,Normal> samples) {}
+    record Normal(double mean, double sigma) {}
+    record Outcome(String event, double upperPercent) {}
+
     sealed interface Trigger {
-        String event();
+        List<Outcome> outcomes();
+
+        default String select(SplittableRandom random) {
+            if (outcomes().size() == 1) return outcomes().getFirst().event();
+            double draw = random.nextDouble(100);
+            for (var outcome : outcomes())
+                if (draw < outcome.upperPercent()) return outcome.event();
+            throw new IllegalStateException("Incomplete probability distribution");
+        }
+
         boolean fires(int tick, double[] before, double[] now);
     }
 
-    record Timer(String event, int at) implements Trigger {
+    record Timer(List<Outcome> outcomes, int at) implements Trigger {
         public boolean fires(int tick, double[] before, double[] now) {
             return tick == at;
         }
     }
 
-    record Crossing(String event, int slot, double threshold, boolean above) implements Trigger {
+    record Crossing(List<Outcome> outcomes, int slot, double threshold, boolean above) implements Trigger {
         public boolean fires(int tick, double[] before, double[] now) {
             return above ? before[slot] <= threshold && now[slot] > threshold
                          : before[slot] >= threshold && now[slot] < threshold;
@@ -36,12 +49,27 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
     }
 
     void simulate(PrintStream out) {
-        double[] current = initial.clone();
-        double[] next = new double[current.length];
-        var fired = new HashSet<String>();
+        if (experiment.repeats() > 1) out.print("run_id,");
         out.print("time_s," + String.join(",", names));
         for (String event : events) out.print(",event." + event);
         out.println();
+        var series = new SplittableRandom(experiment.seed());
+        for (int i = 0; i < experiment.repeats(); i++)
+            simulateRun(out, i + 1, series.split());
+    }
+
+    private void simulateRun(PrintStream out, int run, SplittableRandom random) {
+        double[] current = initial.clone();
+        for (var entry : experiment.samples().entrySet()) {
+            int slot = entry.getKey();
+            var dist = entry.getValue();
+            double sample = dist.mean() + dist.sigma() * random.nextGaussian();
+            if (!Double.isFinite(sample) || (dynamicWeights.contains(slot) && sample < 0))
+                throw new IllegalArgumentException("Invalid sample for " + names.get(slot) + " in run " + run);
+            current[slot] = sample;
+        }
+        double[] next = current.clone();
+        var fired = new HashSet<String>();
         for (int tick = 0; tick <= ticks; tick++) {
             for (var change : changes.getOrDefault(tick, Map.of()).entrySet())
                 current[change.getKey()] = change.getValue();
@@ -51,7 +79,7 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
             // After the buffer swap, next still holds the previous tick.
             fired.clear();
             for (Trigger trigger : triggers)
-                if (trigger.fires(tick, next, current)) fired.add(trigger.event());
+                if (trigger.fires(tick, next, current)) fired.add(trigger.select(random));
             if (!fired.isEmpty()) {
                 double[] snapshot = current.clone();
                 for (Update action : actions) {
@@ -67,6 +95,7 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
                 propagate(current);
             }
 
+            if (experiment.repeats() > 1) out.print(run + ",");
             out.print(step.multiply(BigDecimal.valueOf(tick)).toPlainString());
             for (double x : current) out.print("," + x);
             for (String event : events) out.print(fired.contains(event) ? ",1" : ",0");
