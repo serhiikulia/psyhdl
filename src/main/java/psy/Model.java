@@ -7,12 +7,13 @@ import java.util.*;
 record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
              Map<Integer, Map<Integer, Double>> changes, BigDecimal step, int ticks,
              List<String> events, List<Trigger> triggers, List<Update> actions,
-             List<Schedule> schedules, List<Delay> delays, Map<Integer,Integer> bindings, Map<Integer,Double> retention,
+             List<Schedule> schedules, List<Delay> delays, List<Pulse> pulses, Map<Integer,Integer> bindings, Map<Integer,Double> retention,
              Set<Integer> dynamicWeights, Map<Integer,Types.Range> ranges, Experiment experiment) {
     record Experiment(long seed, int repeats, Map<Integer,Normal> samples) {}
     record Normal(double mean, double sigma) {}
     record Outcome(String event, double upperPercent, int lag) {}
     record Schedule(String cause, String event, int lag) {}
+    record Pulse(String event, int target, int lag, int width) {}
     record Delay(int source, int hidden, int lag) {}
 
     sealed interface Trigger {
@@ -66,6 +67,10 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
 
     private void simulateRun(PrintStream out, int run, RunRandom random) {
         double[] current = Arrays.copyOf(initial, initial.length + delays.size());
+        // All arrivals on one input share an exclusive end time (logical OR).
+        var arrivals = new HashMap<Integer,List<Pulse>>();
+        var activeUntil = new LinkedHashMap<Integer,Long>();
+        for (var pulse : pulses) activeUntil.put(pulse.target(), 0L);
         var pending = new HashMap<Integer,Set<String>>();
         double[][] history = new double[delays.size()][];
         for (int i = 0; i < delays.size(); i++) {
@@ -91,6 +96,14 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
                 var delay = delays.get(i);
                 if (tick >= delay.lag()) current[delay.hidden()] = history[i][tick % delay.lag()];
             }
+            var arriving = arrivals.remove(tick);
+            if (arriving != null)
+                for (var pulse : arriving)
+                    activeUntil.merge(pulse.target(), (long) tick + pulse.width(), Math::max);
+            for (var input : activeUntil.entrySet()) {
+                int slot = input.getKey();
+                current[slot] = bounded(slot, tick < input.getValue() ? 1 : 0, tick);
+            }
             propagate(current, tick);
 
             // After the buffer swap, next still holds the previous tick.
@@ -103,6 +116,10 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
                 if (selected.lag() == 0) fired.add(selected.event());
                 else if (selected.lag() <= ticks - tick)
                     pending.computeIfAbsent(tick + selected.lag(), k -> new HashSet<>()).add(selected.event());
+            }
+            for (var pulse : pulses) {
+                if (fired.contains(pulse.event()) && pulse.lag() <= ticks - tick)
+                    arrivals.computeIfAbsent(tick + pulse.lag(), k -> new ArrayList<>()).add(pulse);
             }
             for (var schedule : schedules) {
                 if (fired.contains(schedule.cause()) && schedule.lag() <= ticks - tick)

@@ -1,0 +1,29 @@
+type Activation = real [0..1];
+
+agent Person {
+    input signal criticism: Activation;
+    input signal provocation: Activation;
+    parameter sensitivity = 1;
+    state anger: Activation clamp = 0;
+    state trust: Activation clamp = 0.8;
+
+    continuous {
+        d(anger)/dt = sensitivity * (criticism + provocation) - 0.8 * anger;
+        d(trust)/dt = 0.05 * (0.8 - trust) - 0.2 * criticism;
+    }
+    when anger crosses above 0.6 { emit aggression; }
+}
+
+environment Relationship {
+    Person alice;
+    Person bob { sensitivity = 0.9; }
+
+    alice.aggression -> bob.criticism delay 1s pulse 1s;
+    bob.aggression -> alice.criticism delay 2s pulse 1s;
+}
+
+experiment Exchange for Relationship {
+    at 0s alice.provocation = 1;
+    at 1s alice.provocation = 0;
+    run 16s step 100ms;
+}

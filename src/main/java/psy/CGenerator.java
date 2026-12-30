@@ -10,13 +10,49 @@ final class CGenerator {
     private final Model m;
     private final StringBuilder code = new StringBuilder();
 
+    private final Set<Integer> pulseTargets = new LinkedHashSet<>();
     private final Map<Integer,Integer> queues = new TreeMap<>();
 
     CGenerator(Model model) {
         m = model;
+        for (var pulse : m.pulses()) pulseTargets.add(pulse.target());
         for (var trigger : m.triggers())
             for (var outcome : trigger.outcomes()) reserve(outcome.event(), outcome.lag());
         for (var schedule : m.schedules()) reserve(schedule.event(), schedule.lag());
+    }
+
+    private void pulseStorage() {
+        for (int target : pulseTargets) line("        long long until" + target + " = 0;");
+        for (int i = 0; i < m.pulses().size(); i++) {
+            var pulse = m.pulses().get(i);
+            if (pulse.lag() > m.ticks()) continue;
+            line("        static unsigned char channel" + i + "[" + pulse.lag() + "];");
+            line("        memset(channel" + i + ", 0, sizeof channel" + i + ");");
+        }
+    }
+
+    private void receivePulses() {
+        for (int i = 0; i < m.pulses().size(); i++) {
+            var pulse = m.pulses().get(i);
+            if (pulse.lag() > m.ticks()) continue;
+            String end = "until" + pulse.target();
+            String arrival = "channel" + i + "[tick % " + pulse.lag() + "]";
+            line("            if (" + arrival + " && tick + " + pulse.width() + " > " + end
+                    + ") " + end + " = tick + " + pulse.width() + ";");
+        }
+        for (int target : pulseTargets) {
+            line("            v[" + target + "] = tick < until" + target + ";");
+            bound(target, "tick");
+        }
+    }
+
+    private void sendPulses() {
+        for (int i = 0; i < m.pulses().size(); i++) {
+            var pulse = m.pulses().get(i);
+            if (pulse.lag() > m.ticks()) continue;
+            line("            channel" + i + "[tick % " + pulse.lag() + "] = fired["
+                    + m.events().indexOf(pulse.event()) + "];");
+        }
     }
 
     private void reserve(String event, int lag) {
@@ -137,6 +173,7 @@ final class CGenerator {
         line("    for (long long run = 1; run <= " + exp.repeats() + "; ++run) {");
         line("        long long tick = 0;");
         if (stochastic) line("        uint64_t rng = next_word(&series);");
+        pulseStorage();
         queues.forEach((id, size) -> {
             line("        static unsigned char queue" + id + "[" + size + "];");
             line("        memset(queue" + id + ", 0, sizeof queue" + id + ");");
@@ -161,6 +198,7 @@ final class CGenerator {
                 line("            if (tick >= " + delay.lag() + ") v[" + delay.hidden()
                     + "] = history" + delay.hidden() + "[tick % " + delay.lag() + "];");
         }
+        receivePulses();
         propagate();
         queues.forEach((id, size) -> {
             String cell = "queue" + id + "[tick % " + size + "]";
@@ -168,6 +206,7 @@ final class CGenerator {
             line("            " + cell + " = 0;");
         });
         m.triggers().forEach(this::trigger);
+        sendPulses();
         for (var schedule : m.schedules())
             line("            if (fired[" + m.events().indexOf(schedule.cause()) + "]) "
                     + emit(schedule.event(), schedule.lag()));

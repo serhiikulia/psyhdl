@@ -106,7 +106,7 @@ function decode(data){
     for(const row of data.trimEnd().split('\n')){
         const [a,b,c,...args]=row.split('\t');
         if(a==='import')imports.add(b);
-        else if(a==='module') list.push({name:b,decl:+c,link:+args[0],trigger:+args[1],items:[]});
+        else if(a==='module') list.push({name:b,decl:+c,link:+args[0],trigger:+args[1],kind:args[2],items:[]});
         else list.at(-1).items.push({start:+a,end:+b,kind:c,args});
     }
     return list;
@@ -121,8 +121,9 @@ async function refresh(){
         if(serial!==id || code.value!==text) return;
         modules=decode(data);
         parsed=text;
-        const index=Math.max(0,modules.findIndex(m=>m.name===current?.name));
-        $('modules').replaceChildren(...modules.map((m,i)=>new Option(m.name,i)));
+        const index=Math.max(0,current ? modules.findIndex(m=>m.name===current.name)
+            : modules.findIndex(m=>m.kind==='environment'));
+        $('modules').replaceChildren(...modules.map((m,i)=>new Option(m.kind==='environment'?'Environment · '+m.name:m.name,i)));
         $('modules').value=index;
         current=modules[index];
         for(const key of ['library','add','trigger','connect','modules','layout']) $(key).disabled=false;
@@ -159,6 +160,7 @@ function select(item){
         field('to','Ціль',to);
         field('weight','Вага (необов’язково)',weight);
         field('delay','Затримка (напр. 200ms)',item.args[4]);
+        field('pulse','Тривалість імпульсу події',item.args[5]);
     }else if(item.kind==='event'){
         $('caption').textContent='Тригер події';
         field('rule','Повний блок тригера',item.start===undefined?'after 1s { emit pulse; }':[...parsed].slice(item.start,item.end).join(''));
@@ -206,7 +208,7 @@ $('apply').onclick=()=>{
         if(modules.some(m=>m.name===type))return status('Локальний модуль уже має назву '+type,true);
         if(!/^[a-zA-Z_][a-zA-Z_0-9]*$/.test(name))return status('Некоректне ім’я',true);
         patch(type+' '+name+';',imports.has(path)?'':'import '+path+';\n');
-    }else if(selected.kind==='link') patch(val('from')+' '+val('op')+' '+val('to')+(val('weight')?' weight '+val('weight'):'')+(val('delay')?' delay '+val('delay'):'')+';');
+    }else if(selected.kind==='link') patch(val('from')+' '+val('op')+' '+val('to')+(val('weight')?' weight '+val('weight'):'')+(val('delay')?' delay '+val('delay'):'')+(val('pulse')?' pulse '+val('pulse'):'')+';');
     else if(selected.kind==='event') patch(val('rule'));
     else{
         const kind=val('kind'), name=val('signal'), value=val('value');
@@ -241,7 +243,9 @@ function draw(){
         if(event && value)edges.push({kind:'trigger',args:[value,id,'->',''],item});
         const col=event?3:item.kind==='state'||item.kind==='instance'?1+((counts[1]+counts[2])%2):0;
         const key=current.name+':'+id;
-        const pos=positions.get(key)||{x:24+col*235,y:60+counts[col]*135};
+        const pos=positions.get(key)||(current.kind==='environment' && item.kind==='instance'
+            ? {x:64+(col-1)*440,y:95+counts[col]*160}
+            : {x:24+col*235,y:60+counts[col]*135});
         counts[col]++;
         nodes.set(id,{...pos,key,item,name,value});
     }
@@ -254,17 +258,17 @@ function draw(){
     }
     const seen=new Map();
     for(const edge of edges){
-        const [from,to,op,w]=edge.args, a=nodes.get(from.split('.')[0]),b=nodes.get(to)||nodes.get(to.split('.')[0]);
+        const [from,to,op,w]=edge.args, a=nodes.get(from.split('.')[0])||nodes.get('event.'+from),b=nodes.get(to)||nodes.get(to.split('.')[0]);
         if(!a||!b)continue;
-        const kind=edge.item?'event':op==='->'?'up':'down';
+        const kind=edge.item||edge.args[5]?'event':op==='->'?'up':'down';
         const color=kind==='up'?colors.state:kind==='down'?'#ff928c':colors.memory;
-        const key=from+':'+to, index=seen.get(key)||0;
+        const key=a.key+':'+b.key, index=seen.get(key)||0;
         seen.set(key,index+1);
         const g=el('g',{class:'edge'+(edge===selected?' selected':'')});
         el('title',{},g,from+' '+op+' '+to);
         const right=b.x>=a.x;
         const x=a.x+(right?150:0),y=a.y+32,u=b.x+(right?0:150),v=b.y+32;
-        const bend=22+index*40;
+        const bend=(current.kind==='environment'?78:22)+index*40;
         let d;
         if(a===b)d='M'+(a.x+36)+' '+a.y+' c-22 -62 99 -62 77 0';
         else if(Math.abs(a.x-b.x)<154){
@@ -274,7 +278,9 @@ function draw(){
         el('path',{d,fill:'none',stroke:color,'stroke-width':2,'stroke-dasharray':edge.item?'5 4':'none','marker-end':'url(#'+kind+')'},g);
         const hit=el('path',{d,fill:'none',stroke:'transparent','stroke-width':14},g);
         const mid=hit.getPointAtLength(hit.getTotalLength()/2);
-        const label=edge.item?'when':(w||op)+(edge.args[4]?' · '+edge.args[4]:'');
+        const label=edge.item?'when':edge.args[5]
+            ? from.split('.').at(-1)+' → '+to.split('.').at(-1)+' · '+(edge.args[4]||'1 крок')+' / '+edge.args[5]
+            : (w||op)+(edge.args[4]?' · '+edge.args[4]:'');
         el('text',{x:mid.x,y:mid.y+4,fill:color,'text-anchor':'middle','font-size':12,stroke:'#10161f','stroke-width':5,'paint-order':'stroke'},g,label);
         g.onclick=()=>select(edge.item||edge);
     }

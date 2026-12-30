@@ -1,0 +1,28 @@
+// Two senders share an input. A second receiver hears only the first.
+agent Sender {
+    input signal cue;
+    when cue crosses above 0.5 { emit message; }
+}
+
+agent Receiver {
+    input signal inbox;
+    when inbox crosses above 0.5 { emit received; }
+}
+
+environment Group {
+    Sender first;
+    Sender second;
+    Receiver shared;
+    Receiver direct;
+
+    first.message -> shared.inbox delay 1s pulse 2s;
+    second.message -> shared.inbox delay 1s pulse 2s;
+    first.message -> direct.inbox;
+}
+
+experiment Broadcast {
+    repeat 2;
+    at 0s first.cue = 1;
+    at 1s second.cue = 1;
+    run 5s step 500ms;
+}

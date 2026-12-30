@@ -109,78 +109,6 @@ final class Compiler {
         BigDecimal step = seconds(file.duration(1));
         require(step.doubleValue() > 0 && Double.isFinite(step.doubleValue()), file.duration(1), "Invalid step");
         int ticks = tick(file.duration(0), step);
-        var delays = new ArrayList<Model.Delay>();
-        var incoming = new LinkedHashMap<Integer, List<Expr>>();
-        var bindings = new LinkedHashMap<Integer,Integer>();
-        for (var item : hierarchy.collect(ComponentContext::connection)) {
-            var link = item.node();
-            String prefix = item.prefix();
-            String source = prefix + link.source.getText();
-            String target = prefix + link.target.getText();
-            require(slots.containsKey(source), link, "Unknown source " + source);
-            int lag = link.interval() == null ? 0 : tick(interval(link.interval(), prefix), step);
-            int from = slots.get(source);
-            if (lag > 0) {
-                int hidden = slots.size() + delays.size();
-                delays.add(new Model.Delay(from, hidden, lag));
-                from = hidden;
-            }
-            Integer to = slots.get(target);
-            if (inputs.contains(target)) {
-                require(link.target.identifier().size() > 1 && link.arrow.getText().equals("->")
-                        && link.value() == null && link.parameter == null,
-                        link, "Use an unweighted -> to drive a child input");
-                require(bindings.put(to, from) == null, link, "Multiple drivers for " + target);
-                continue;
-            }
-            require(states.contains(target),
-                    link, "Expected state target " + target);
-            pending.remove(target);
-            int sign = link.arrow.getText().equals("->") ? 1 : -1;
-            var terms = incoming.computeIfAbsent(to, k -> new ArrayList<>());
-            double weight;
-            if (link.parameter == null) {
-                weight = link.value() == null ? 1 : number(link.value());
-            } else {
-                String name = prefix + link.parameter.getText();
-                Integer slot = slots.get(name);
-                require(slot != null && !inputs.contains(name) && !states.contains(name) && !times.containsKey(name), link, "Expected parameter or memory for weight " + name);
-                weight = initial[slot];
-                if (memories.contains(slot) || samples.containsKey(slot)) {
-                    require(weight >= 0, link, "Negative initial weight " + name);
-                    dynamicWeights.add(slot);
-                    var gain = new Expr.Binary("*", new Expr.Constant(sign), new Expr.Slot(slot));
-                    terms.add(new Expr.Binary("*", gain, new Expr.Slot(from)));
-                    continue;
-                }
-            }
-            require(weight >= 0, link, "Weight must be non-negative");
-            terms.add(new Expr.Binary("*", new Expr.Constant(sign * weight), new Expr.Slot(from)));
-        }
-        // Lower links to derivatives so the simulator uses one shared snapshot.
-        require(!states.isEmpty() || !memories.isEmpty(), file, "Expected state or memory");
-        incoming.forEach((slot, terms) -> {
-            Expr base = rates.getOrDefault(slot, new Expr.Constant(0));
-            rates.put(slot, new Expr.Sum(base, List.copyOf(terms)));
-        });
-        require(pending.isEmpty(), file, "Expected equation or incoming link for each state " + pending);
-        var changes = new HashMap<Integer, Map<Integer, Double>>();
-        for (var change : file.change()) {
-            String name = change.path().getText();
-            require(inputs.contains(name) && !bindings.containsKey(slots.get(name)), change, "Expected input: " + name);
-            int t = tick(change.duration(), step);
-            require(t <= ticks, change, "Change after end");
-            var row = changes.computeIfAbsent(t, k -> new HashMap<>());
-            int slot = slots.get(name);
-            double input = number(change.value());
-            if (ranges.containsKey(slot)) input = ranges.get(slot).apply(input, name, t);
-            require(row.put(slot, input) == null, change, "Duplicate input change");
-        }
-        for (String name : inputs) {
-            int i = slots.get(name);
-            if (ranges.containsKey(i) && !bindings.containsKey(i) && !changes.getOrDefault(0, Map.of()).containsKey(i))
-                initial[i] = ranges.get(i).apply(0, name, 0);
-        }
         var events = new LinkedHashSet<String>();
         var triggers = new ArrayList<Model.Trigger>();
         for (var item : hierarchy.collect(ComponentContext::trigger)) {
@@ -219,6 +147,93 @@ final class Compiler {
                 if (action.deferred() != null) events.add(item.prefix() + action.identifier().getText());
             }
         }
+        var pulses = new ArrayList<Model.Pulse>();
+        var driven = new LinkedHashSet<Integer>();
+        var delays = new ArrayList<Model.Delay>();
+        var incoming = new LinkedHashMap<Integer, List<Expr>>();
+        var bindings = new LinkedHashMap<Integer,Integer>();
+        for (var item : hierarchy.collect(ComponentContext::connection)) {
+            var link = item.node();
+            String prefix = item.prefix();
+            String source = prefix + link.source.getText();
+            String target = prefix + link.target.getText();
+            Integer to = slots.get(target);
+            boolean event = events.contains(source) && (!slots.containsKey(source) || link.width != null);
+            int lag = link.lag == null ? (event ? 1 : 0) : tick(interval(link.lag, prefix), step);
+            if (event) {
+                require(inputs.contains(target) && link.target.identifier().size() > 1
+                        && link.arrow.getText().equals("->") && link.value() == null && link.parameter == null,
+                        link, "Events require an unweighted -> to a child input");
+                int width = link.width == null ? 1 : tick(interval(link.width, prefix), step);
+                require(lag > 0 && width > 0, link, "Event delay and pulse must be positive");
+                require(!bindings.containsKey(to), link, "Mixed drivers for " + target);
+                driven.add(to);
+                pulses.add(new Model.Pulse(source, to, lag, width));
+                continue;
+            }
+            require(slots.containsKey(source), link, "Unknown source " + source);
+            require(link.width == null, link, "pulse requires an event source");
+            int from = slots.get(source);
+            if (lag > 0) {
+                int hidden = slots.size() + delays.size();
+                delays.add(new Model.Delay(from, hidden, lag));
+                from = hidden;
+            }
+            if (inputs.contains(target)) {
+                require(link.target.identifier().size() > 1 && link.arrow.getText().equals("->")
+                        && link.value() == null && link.parameter == null,
+                        link, "Use an unweighted -> to drive a child input");
+                require(driven.add(to) && bindings.put(to, from) == null, link, "Multiple drivers for " + target);
+                continue;
+            }
+            require(states.contains(target),
+                    link, "Expected state target " + target);
+            pending.remove(target);
+            int sign = link.arrow.getText().equals("->") ? 1 : -1;
+            var terms = incoming.computeIfAbsent(to, k -> new ArrayList<>());
+            double weight;
+            if (link.parameter == null) {
+                weight = link.value() == null ? 1 : number(link.value());
+            } else {
+                String name = prefix + link.parameter.getText();
+                Integer slot = slots.get(name);
+                require(slot != null && !inputs.contains(name) && !states.contains(name) && !times.containsKey(name), link, "Expected parameter or memory for weight " + name);
+                weight = initial[slot];
+                if (memories.contains(slot) || samples.containsKey(slot)) {
+                    require(weight >= 0, link, "Negative initial weight " + name);
+                    dynamicWeights.add(slot);
+                    var gain = new Expr.Binary("*", new Expr.Constant(sign), new Expr.Slot(slot));
+                    terms.add(new Expr.Binary("*", gain, new Expr.Slot(from)));
+                    continue;
+                }
+            }
+            require(weight >= 0, link, "Weight must be non-negative");
+            terms.add(new Expr.Binary("*", new Expr.Constant(sign * weight), new Expr.Slot(from)));
+        }
+        // Lower links to derivatives so the simulator uses one shared snapshot.
+        require(!states.isEmpty() || !memories.isEmpty() || !pulses.isEmpty(), file, "Expected state, memory or event link");
+        incoming.forEach((slot, terms) -> {
+            Expr base = rates.getOrDefault(slot, new Expr.Constant(0));
+            rates.put(slot, new Expr.Sum(base, List.copyOf(terms)));
+        });
+        require(pending.isEmpty(), file, "Expected equation or incoming link for each state " + pending);
+        var changes = new HashMap<Integer, Map<Integer, Double>>();
+        for (var change : file.change()) {
+            String name = change.path().getText();
+            require(inputs.contains(name) && !driven.contains(slots.get(name)), change, "Expected input: " + name);
+            int t = tick(change.duration(), step);
+            require(t <= ticks, change, "Change after end");
+            var row = changes.computeIfAbsent(t, k -> new HashMap<>());
+            int slot = slots.get(name);
+            double input = number(change.value());
+            if (ranges.containsKey(slot)) input = ranges.get(slot).apply(input, name, t);
+            require(row.put(slot, input) == null, change, "Duplicate input change");
+        }
+        for (String name : inputs) {
+            int i = slots.get(name);
+            if (ranges.containsKey(i) && !driven.contains(i) && !changes.getOrDefault(0, Map.of()).containsKey(i))
+                initial[i] = ranges.get(i).apply(0, name, 0);
+        }
         for (var item : handlers) {
             var h = item.node();
             String prefix = item.prefix();
@@ -247,7 +262,7 @@ final class Compiler {
             retention.put(slot, Math.pow(0.5, step.doubleValue() / halfLife));
         }
         return new Model(List.copyOf(slots.keySet()), initial, rates, changes, step, ticks,
-                List.copyOf(events), triggers, actions, schedules, delays, resolve(bindings, file), retention, dynamicWeights, ranges,
+                List.copyOf(events), triggers, actions, schedules, delays, pulses, resolve(bindings, file), retention, dynamicWeights, ranges,
                 new Model.Experiment(seed, repeats, samples));
     }
 

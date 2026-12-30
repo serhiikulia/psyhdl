@@ -85,7 +85,8 @@ final class Studio {
             }
             links = Math.max(declarations, links);
             out.append("module\t").append(module.identifier().getText()).append('\t')
-                .append(declarations).append('\t').append(links).append('\t').append(Math.max(links, triggers)).append('\n');
+                .append(declarations).append('\t').append(links).append('\t').append(Math.max(links, triggers))
+                .append('\t').append(module.start.getText()).append('\n');
             for (var child : module.children) {
                 if (child instanceof DeclContext d)
                     entry(out, d, d.kind.getText(), d.identifier().getText(),
@@ -99,7 +100,7 @@ final class Studio {
                 if (child instanceof ConnectionContext c)
                     entry(out, c, "link", c.source.getText(), c.target.getText(), c.arrow.getText(),
                             c.value() != null ? c.value().getText() : c.parameter != null ? c.parameter.getText() : "",
-                            c.interval() == null ? "" : c.interval().getText());
+                            c.lag == null ? "" : c.lag.getText(), c.width == null ? "" : c.width.getText());
                 if (child instanceof TriggerContext t) {
                     String from = t.path() == null ? "" : t.path().getText();
                     if (t.eventName != null) entry(out, t, "event", t.eventName.getText(), from);
