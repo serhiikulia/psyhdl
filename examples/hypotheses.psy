@@ -1,0 +1,26 @@
+type Activation = real [0..1];
+
+module Recovery {
+    input signal stimulus;
+    parameter rate: real [0.1..2] clamp = normal(0.9, 0.15);
+    state tension: Activation clamp = 0;
+    continuous {
+        d(tension)/dt = 2 * stimulus - rate * tension;
+    }
+    when stimulus crosses below 0.5 { emit released; }
+}
+
+experiment Study {
+    seed 42;
+    repeat 1000;
+    at 0s stimulus = 1;
+    at 2s stimulus = 0;
+    run 6s step 100ms;
+
+    assert always { tension >= 0 && tension <= 1; }
+    assert eventually within 1s { tension > 0.5; }
+    assert on released {
+        eventually within 4s { tension < 0.5; }
+    }
+    assert probability { tension < 0.1; } >= 0.95;
+}

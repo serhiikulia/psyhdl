@@ -1,6 +1,18 @@
 grammar Psy;
 file: inclusion* typeDef* component+ 'experiment' identifier ('for' root=identifier)? '{'
-      ('seed' seedValue=NUM ';')? ('repeat' repetitions=NUM ';')? change* 'run' duration 'step' duration ';' '}' EOF;
+      ('seed' seedValue=NUM ';')? ('repeat' repetitions=NUM ';')? change* assertion* 'run' duration 'step' duration ';' assertion* '}' EOF;
+assertion: 'assert' (kind='always' predicate
+                  | kind='eventually' 'within' interval predicate
+                  | kind='on' path '{' 'eventually' 'within' interval predicate '}'
+                  | kind='probability' predicate comparison NUM ';');
+predicate: '{' condition ';' '}';
+condition: '!' condition
+         | '(' condition ')'
+         | 'fired' '(' path ')'
+         | expr comparison expr
+         | condition op='&&' condition
+         | condition op='||' condition;
+comparison: '<' | '>' | '<=' | '>=' | '==' | '!=';
 inclusion: 'import' qualified ';';
 qualified: identifier ('.' (identifier | 'memory'))+;
 library: inclusion* typeDef* component EOF;
@@ -27,6 +39,7 @@ value: '-'? NUM;
 equation: 'd' '(' identifier ')' '/' 'dt' '=' expr ';';
 expr: '-' expr
     | '(' expr ')'
+    | duration
     | NUM
     | path
     | expr op=('*'|'/') expr
@@ -34,7 +47,7 @@ expr: '-' expr
 change: 'at' duration path '=' value ';';
 interval: duration | path;
 duration: NUM unit=('s'|'ms');
-identifier: ID | 'decay' | 'agent' | 'import' | 'real' | 'type' | 'time' | 'strict' | 'clamp' | 'delay' | 'pulse' | 'environment';
+identifier: ID | 'decay' | 'agent' | 'import' | 'real' | 'type' | 'time' | 'strict' | 'clamp' | 'delay' | 'pulse' | 'environment' | 'assert' | 'always' | 'eventually' | 'within' | 'probability' | 'fired';
 ID: [a-zA-Z_][a-zA-Z_0-9]*;
 NUM: [0-9]+ ('.' [0-9]+)?;
 COMMENT: '//' ~[\r\n]* -> skip;

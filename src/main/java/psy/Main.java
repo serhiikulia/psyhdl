@@ -12,8 +12,8 @@ public class Main {
         }
         boolean compile = args.length == 4 && args[0].equals("compile")
                 && args[2].equals("--target") && args[3].equals("c");
-        if (!compile && (args.length != 2 || !java.util.Set.of("check", "run", "view").contains(args[0]))) {
-            System.err.println("Usage: psyhdl check|run|view file.psy");
+        if (!compile && (args.length != 2 || !java.util.Set.of("check", "run", "view", "test").contains(args[0]))) {
+            System.err.println("Usage: psyhdl check|run|view|test file.psy");
             System.err.println("       psyhdl studio [file.psy]");
             System.err.println("       psyhdl compile file.psy --target c");
             System.exit(2);
@@ -23,11 +23,16 @@ public class Main {
             var model = Compiler.compile(CharStreams.fromPath(source), source.toAbsolutePath().getParent());
             if (compile) System.out.println(CGenerator.write(model, Path.of(args[1])));
             else if (args[0].equals("check")) System.out.println("OK");
+            else if (args[0].equals("test")) {
+                var report = Hypothesis.test(model);
+                System.out.print(report.text());
+                if (report.exitCode() != 0) System.exit(report.exitCode());
+            }
             else if (args[0].equals("view")) Viewer.open(model, Path.of(args[1]));
             else model.simulate(System.out);
         } catch (IllegalArgumentException | java.io.IOException e) {
             System.err.println(args[1] + ":" + e.getMessage());
-            System.exit(1);
+            System.exit(args[0].equals("test") ? 2 : 1);
         }
     }
 }

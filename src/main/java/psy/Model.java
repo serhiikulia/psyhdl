@@ -8,7 +8,7 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
              Map<Integer, Map<Integer, Double>> changes, BigDecimal step, int ticks,
              List<String> events, List<Trigger> triggers, List<Update> actions,
              List<Schedule> schedules, List<Delay> delays, List<Pulse> pulses, Map<Integer,Integer> bindings, Map<Integer,Double> retention,
-             Set<Integer> dynamicWeights, Map<Integer,Types.Range> ranges, Experiment experiment) {
+             Set<Integer> dynamicWeights, Map<Integer,Types.Range> ranges, Experiment experiment, List<Hypothesis> checks) {
     record Experiment(long seed, int repeats, Map<Integer,Normal> samples) {}
     record Normal(double mean, double sigma) {}
     record Outcome(String event, double upperPercent, int lag) {}
@@ -60,12 +60,27 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
         out.print("time_s," + String.join(",", names));
         for (String event : events) out.print(",event." + event);
         out.println();
-        var series = new RunRandom(experiment.seed());
-        for (int i = 0; i < experiment.repeats(); i++)
-            simulateRun(out, i + 1, new RunRandom(series.nextLong()));
+        observe((run, tick, current, fired) -> {
+            if (experiment.repeats() > 1) out.print(run + ",");
+            out.print(step.multiply(BigDecimal.valueOf(tick)).toPlainString());
+            for (int i = 0; i < names.size(); i++) out.print("," + current[i]);
+            for (String event : events) out.print(fired.contains(event) ? ",1" : ",0");
+            out.println();
+        });
     }
 
-    private void simulateRun(PrintStream out, int run, RunRandom random) {
+    @FunctionalInterface
+    interface Observer {
+        void accept(int run, int tick, double[] values, Set<String> fired);
+    }
+
+    void observe(Observer observer) {
+        var series = new RunRandom(experiment.seed());
+        for (int i = 0; i < experiment.repeats(); i++)
+            simulateRun(observer, i + 1, new RunRandom(series.nextLong()));
+    }
+
+    private void simulateRun(Observer observer, int run, RunRandom random) {
         double[] current = Arrays.copyOf(initial, initial.length + delays.size());
         // All arrivals on one input share an exclusive end time (logical OR).
         var arrivals = new HashMap<Integer,List<Pulse>>();
@@ -144,11 +159,7 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
                 propagate(current, tick);
             }
 
-            if (experiment.repeats() > 1) out.print(run + ",");
-            out.print(step.multiply(BigDecimal.valueOf(tick)).toPlainString());
-            for (int i = 0; i < names.size(); i++) out.print("," + current[i]);
-            for (String event : events) out.print(fired.contains(event) ? ",1" : ",0");
-            out.println();
+            observer.accept(run, tick, current, fired);
             if (tick == ticks) break;
 
             // Store the final sample after handlers and bounds, before integration.

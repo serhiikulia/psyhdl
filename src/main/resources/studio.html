@@ -29,7 +29,7 @@ iframe{padding:0;height:76vh} [hidden]{display:none!important}
 </style>
 <header><strong>∿ PsyHDL Studio</strong><button id="fresh">Новий</button><button id="open">Відкрити</button>
 <input type="file" id="file" accept=".psy" hidden><button id="save">Зберегти</button>
-<span id="name"></span><button id="run">▶ Симуляція</button></header>
+<span id="name"></span><button id="test">✓ Перевірки</button><button id="run">▶ Симуляція</button></header>
 <nav>Модуль <select id="modules" aria-label="Модуль"></select>
 <button id="library">Бібліотека</button><button id="add">＋ Компонент</button><button id="connect">↗ Зв’язок</button>
 <button id="trigger">◇ Подія</button><button id="layout">Вирівняти</button><button id="undo">↶ Скасувати</button></nav>
@@ -37,6 +37,7 @@ iframe{padding:0;height:76vh} [hidden]{display:none!important}
 <aside><h3 id="caption"></h3><div id="fields"></div>
 <button id="apply">Застосувати</button><button id="remove">Видалити</button></aside></main>
 <div class="bar"><button id="source" class="active">Код .psy</button><button id="result" disabled>Графіки</button><span id="status" role="status"></span></div>
+<pre id="report" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere;padding:0 18px;line-height:1.6" hidden></pre>
 <textarea id="code" spellcheck="false" aria-label="Код PsyHDL"></textarea>
 <iframe id="viewer" title="Графіки" sandbox="allow-scripts" hidden></iframe>
 <script>
@@ -83,6 +84,7 @@ function tab(result){
     $('result').classList.toggle('active',result);
 }
 function mark(){
+    $('report').hidden=true;
     $('name').textContent=filename+(saved===code.value?'':' •');
     $('result').disabled=true;
     $('undo').disabled=!historyStack.length;
@@ -305,6 +307,20 @@ function draw(){
 }
 $('source').onclick=()=>tab(false);
 $('result').onclick=()=>tab(true);
+$('test').onclick=async()=>{
+    const text=code.value;
+    $('test').disabled=true;
+    try{
+        const report=await post('test', text);
+        if(code.value!==text)return;
+        tab(false);
+        $('report').textContent=report;
+        $('report').style.color=report.includes('FAIL line')?'#ff9e8b':report.includes('INCONCLUSIVE:')||report.includes('INCONCLUSIVE line')?'#f2c477':'#72e6cf';
+        $('report').hidden=false;
+        $('report').scrollIntoView({block:'nearest'});
+    }catch(e){$('report').hidden=true;status(e.message,true)}
+    finally{$('test').disabled=false}
+};
 $('run').onclick=async()=>{
     clearTimeout(timer);
     if(parsed!==code.value)await refresh();

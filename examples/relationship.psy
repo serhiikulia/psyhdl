@@ -26,4 +26,7 @@ experiment Exchange for Relationship {
     at 0s alice.provocation = 1;
     at 1s alice.provocation = 0;
     run 16s step 100ms;
+    assert always { alice.trust >= 0 && bob.trust >= 0; }
+    assert eventually within 3s { fired(bob.aggression); }
+    assert on bob.aggression { eventually within 2s { alice.criticism > 0; } }
 }

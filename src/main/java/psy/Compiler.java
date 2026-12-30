@@ -261,9 +261,22 @@ final class Compiler {
             require(halfLife > 0 && Double.isFinite(halfLife), rule, "Invalid half-life");
             retention.put(slot, Math.pow(0.5, step.doubleValue() / halfLife));
         }
+        var checks = new ArrayList<Hypothesis>();
+        for (var assertion : file.assertion()) {
+            var kind = Hypothesis.Kind.valueOf(assertion.kind.getText().toUpperCase(Locale.ROOT));
+            String event = assertion.path() == null ? null : assertion.path().getText();
+            require(event == null || events.contains(event), assertion, "Unknown event " + event);
+            int window = assertion.interval() == null ? 0 : tick(interval(assertion.interval(), ""), step);
+            String comparison = assertion.comparison() == null ? null : assertion.comparison().getText();
+            BigDecimal threshold = assertion.NUM() == null ? null : new BigDecimal(assertion.NUM().getText());
+            require(threshold == null || threshold.compareTo(BigDecimal.ONE) <= 0, assertion, "Probability must be in [0,1]");
+            var predicate = assertion.predicate().condition();
+            checks.add(new Hypothesis(kind, assertion.start.getLine(), predicate.getText(),
+                    condition(predicate, events), event, window, comparison, threshold));
+        }
         return new Model(List.copyOf(slots.keySet()), initial, rates, changes, step, ticks,
                 List.copyOf(events), triggers, actions, schedules, delays, pulses, resolve(bindings, file), retention, dynamicWeights, ranges,
-                new Model.Experiment(seed, repeats, samples));
+                new Model.Experiment(seed, repeats, samples), List.copyOf(checks));
     }
 
     private static long integer(Token token, long fallback, long max) {
@@ -318,7 +331,37 @@ final class Compiler {
         }
     }
 
+    private Hypothesis.Condition condition(ConditionContext ctx, Set<String> events) {
+        if (ctx.path() != null) {
+            String name = ctx.path().getText();
+            require(events.contains(name), ctx, "Unknown event " + name);
+            return (values, fired) -> fired.contains(name);
+        }
+        if (ctx.comparison() != null) {
+            Expr lhs = expression(ctx.expr(0), ""), rhs = expression(ctx.expr(1), "");
+            String op = ctx.comparison().getText();
+            return (values, fired) -> {
+                double a = lhs.eval(values), b = rhs.eval(values);
+                require(Double.isFinite(a) && Double.isFinite(b), ctx, "Non-finite assertion operand");
+                return Hypothesis.compare(a == b ? 0 : Double.compare(a, b), op);
+            };
+        }
+        var left = condition(ctx.condition(0), events);
+        if (ctx.op == null) {
+            if (ctx.start.getText().equals("!")) return (v, f) -> !left.test(v, f);
+            return left;
+        }
+        var right = condition(ctx.condition(1), events);
+        if (ctx.op.getText().equals("&&")) return (v, f) -> left.test(v, f) && right.test(v, f);
+        return (v, f) -> left.test(v, f) || right.test(v, f);
+    }
+
     private Expr expression(ExprContext e, String prefix) {
+        if (e.duration() != null) {
+            double value = seconds(e.duration()).doubleValue();
+            require(Double.isFinite(value), e, "Invalid duration");
+            return new Expr.Constant(value);
+        }
         if (e.NUM() != null) {
             double x = number(e);
             return new Expr.Constant(x);

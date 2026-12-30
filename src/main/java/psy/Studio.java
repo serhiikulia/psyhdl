@@ -36,9 +36,13 @@ final class Studio {
                     try {
                         if (path.equals("/graph")) {
                             reply(exchange, 200, "text/plain", graph(text));
-                        } else if (path.equals("/simulate")) {
+                        } else if (path.equals("/simulate") || path.equals("/test")) {
                             var model = Compiler.compile(CharStreams.fromString(text),
                                     file == null ? null : file.toAbsolutePath().getParent());
+                            if (path.equals("/test")) {
+                                reply(exchange, 200, "text/plain", Hypothesis.test(model).text());
+                                return;
+                            }
                             var buffer = new ByteArrayOutputStream();
                             Viewer.render(model, "Studio", new PrintStream(buffer, false, UTF_8));
                             reply(exchange, 200, "text/html", buffer.toString(UTF_8));
