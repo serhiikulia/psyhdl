@@ -1,0 +1,29 @@
+type Activation = real [0..1];
+
+module EmotionalResponse {
+    input signal criticism;
+    parameter latency: time = 200ms;
+    state shame: Activation clamp = 0;
+    state anger: Activation clamp = 0;
+
+    shame -| shame weight 0.2;
+    anger -| anger weight 0.1;
+    criticism -> shame weight 0.8 delay latency;
+    shame -> anger weight 0.6 delay 2s;
+
+    when anger crosses above 0.7 {
+        emit defensive_reaction after 500ms;
+    }
+    on defensive_reaction {
+        anger += 0.2;
+        emit reflection after 5s;
+        emit recovery after 30s;
+    }
+    on reflection { anger += -0.4; }
+    on recovery { anger += -anger; }
+}
+experiment Pulse {
+    at 1s criticism = 1;
+    at 3s criticism = 0;
+    run 38s step 100ms;
+}

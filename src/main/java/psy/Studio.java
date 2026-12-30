@@ -98,7 +98,8 @@ final class Studio {
                                 .collect(java.util.stream.Collectors.joining(" ")));
                 if (child instanceof ConnectionContext c)
                     entry(out, c, "link", c.source.getText(), c.target.getText(), c.arrow.getText(),
-                            c.value() != null ? c.value().getText() : c.parameter != null ? c.parameter.getText() : "");
+                            c.value() != null ? c.value().getText() : c.parameter != null ? c.parameter.getText() : "",
+                            c.interval() == null ? "" : c.interval().getText());
                 if (child instanceof TriggerContext t) {
                     String from = t.path() == null ? "" : t.path().getText();
                     if (t.eventName != null) entry(out, t, "event", t.eventName.getText(), from);

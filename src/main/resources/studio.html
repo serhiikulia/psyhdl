@@ -158,6 +158,7 @@ function select(item){
         field('op','Вплив',op,['->','-|']);
         field('to','Ціль',to);
         field('weight','Вага (необов’язково)',weight);
+        field('delay','Затримка (напр. 200ms)',item.args[4]);
     }else if(item.kind==='event'){
         $('caption').textContent='Тригер події';
         field('rule','Повний блок тригера',item.start===undefined?'after 1s { emit pulse; }':[...parsed].slice(item.start,item.end).join(''));
@@ -205,7 +206,7 @@ $('apply').onclick=()=>{
         if(modules.some(m=>m.name===type))return status('Локальний модуль уже має назву '+type,true);
         if(!/^[a-zA-Z_][a-zA-Z_0-9]*$/.test(name))return status('Некоректне ім’я',true);
         patch(type+' '+name+';',imports.has(path)?'':'import '+path+';\n');
-    }else if(selected.kind==='link') patch(val('from')+' '+val('op')+' '+val('to')+(val('weight')?' weight '+val('weight'):'')+';');
+    }else if(selected.kind==='link') patch(val('from')+' '+val('op')+' '+val('to')+(val('weight')?' weight '+val('weight'):'')+(val('delay')?' delay '+val('delay'):'')+';');
     else if(selected.kind==='event') patch(val('rule'));
     else{
         const kind=val('kind'), name=val('signal'), value=val('value');
@@ -273,7 +274,7 @@ function draw(){
         el('path',{d,fill:'none',stroke:color,'stroke-width':2,'stroke-dasharray':edge.item?'5 4':'none','marker-end':'url(#'+kind+')'},g);
         const hit=el('path',{d,fill:'none',stroke:'transparent','stroke-width':14},g);
         const mid=hit.getPointAtLength(hit.getTotalLength()/2);
-        const label=edge.item?'when':w||op;
+        const label=edge.item?'when':(w||op)+(edge.args[4]?' · '+edge.args[4]:'');
         el('text',{x:mid.x,y:mid.y+4,fill:color,'text-anchor':'middle','font-size':12,stroke:'#10161f','stroke-width':5,'paint-order':'stroke'},g,label);
         g.onclick=()=>select(edge.item||edge);
     }

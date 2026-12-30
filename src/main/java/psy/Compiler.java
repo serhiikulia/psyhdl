@@ -106,6 +106,10 @@ final class Compiler {
             require(pending.remove(name), eq, "Expected state without a previous equation: " + name);
             rates.put(slots.get(name), expression(eq.expr(), prefix));
         }
+        BigDecimal step = seconds(file.duration(1));
+        require(step.doubleValue() > 0 && Double.isFinite(step.doubleValue()), file.duration(1), "Invalid step");
+        int ticks = tick(file.duration(0), step);
+        var delays = new ArrayList<Model.Delay>();
         var incoming = new LinkedHashMap<Integer, List<Expr>>();
         var bindings = new LinkedHashMap<Integer,Integer>();
         for (var item : hierarchy.collect(ComponentContext::connection)) {
@@ -114,7 +118,13 @@ final class Compiler {
             String source = prefix + link.source.getText();
             String target = prefix + link.target.getText();
             require(slots.containsKey(source), link, "Unknown source " + source);
+            int lag = link.interval() == null ? 0 : tick(interval(link.interval(), prefix), step);
             int from = slots.get(source);
+            if (lag > 0) {
+                int hidden = slots.size() + delays.size();
+                delays.add(new Model.Delay(from, hidden, lag));
+                from = hidden;
+            }
             Integer to = slots.get(target);
             if (inputs.contains(target)) {
                 require(link.target.identifier().size() > 1 && link.arrow.getText().equals("->")
@@ -154,9 +164,6 @@ final class Compiler {
             rates.put(slot, new Expr.Sum(base, List.copyOf(terms)));
         });
         require(pending.isEmpty(), file, "Expected equation or incoming link for each state " + pending);
-        BigDecimal step = seconds(file.duration(1));
-        require(step.doubleValue() > 0 && Double.isFinite(step.doubleValue()), file.duration(1), "Invalid step");
-        int ticks = tick(file.duration(0), step);
         var changes = new HashMap<Integer, Map<Integer, Double>>();
         for (var change : file.change()) {
             String name = change.path().getText();
@@ -181,12 +188,13 @@ final class Compiler {
             String prefix = item.prefix();
             var outcomes = new ArrayList<Model.Outcome>();
             if (t.eventName != null) {
-                outcomes.add(new Model.Outcome(prefix + t.eventName.getText(), 100));
+                outcomes.add(new Model.Outcome(prefix + t.eventName.getText(), 100, delay(t.deferred(), prefix, step)));
             } else {
                 BigDecimal total = BigDecimal.ZERO;
                 for (var branch : t.branch()) {
                     total = total.add(new BigDecimal(branch.NUM().getText()));
-                    outcomes.add(new Model.Outcome(prefix + branch.identifier().getText(), total.doubleValue()));
+                    outcomes.add(new Model.Outcome(prefix + branch.identifier().getText(), total.doubleValue(),
+                            delay(branch.deferred(), prefix, step)));
                 }
                 require(total.compareTo(BigDecimal.valueOf(100)) == 0, t, "Probabilities must sum to 100%");
             }
@@ -203,12 +211,25 @@ final class Compiler {
             }
         }
         var actions = new ArrayList<Model.Update>();
-        for (var item : hierarchy.collect(ComponentContext::handler)) {
+        var schedules = new ArrayList<Model.Schedule>();
+        var handlers = hierarchy.collect(ComponentContext::handler);
+        // Collect scheduled names before validating listeners, regardless of source order.
+        for (var item : handlers) {
+            for (var action : item.node().action()) {
+                if (action.deferred() != null) events.add(item.prefix() + action.identifier().getText());
+            }
+        }
+        for (var item : handlers) {
             var h = item.node();
             String prefix = item.prefix();
             String event = prefix + h.path().getText();
             require(events.contains(event), h, "No trigger for " + event);
             for (var a : h.action()) {
+                if (a.deferred() != null) {
+                    schedules.add(new Model.Schedule(event, prefix + a.identifier().getText(),
+                            delay(a.deferred(), prefix, step)));
+                    continue;
+                }
                 Integer i = slots.get(prefix + a.path().getText());
                 require(i != null && (rates.containsKey(i) || memories.contains(i)), a, "Expected state or memory " + a.path().getText());
                 actions.add(new Model.Update(event, i, expression(a.expr(), prefix)));
@@ -226,7 +247,7 @@ final class Compiler {
             retention.put(slot, Math.pow(0.5, step.doubleValue() / halfLife));
         }
         return new Model(List.copyOf(slots.keySet()), initial, rates, changes, step, ticks,
-                List.copyOf(events), triggers, actions, resolve(bindings, file), retention, dynamicWeights, ranges,
+                List.copyOf(events), triggers, actions, schedules, delays, resolve(bindings, file), retention, dynamicWeights, ranges,
                 new Model.Experiment(seed, repeats, samples));
     }
 
@@ -254,6 +275,13 @@ final class Compiler {
             for (int slot : chain.reversed()) resolved.put(slot, bindings.get(slot));
         }
         return resolved;
+    }
+
+    private int delay(DeferredContext ctx, String prefix, BigDecimal step) {
+        if (ctx == null) return 0;
+        int ticks = tick(interval(ctx.interval(), prefix), step);
+        require(ticks > 0, ctx, "Deferred event requires a positive delay");
+        return ticks;
     }
 
     private DurationContext interval(IntervalContext ctx, String prefix) {

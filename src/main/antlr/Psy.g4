@@ -9,12 +9,13 @@ fading: 'decay' path 'half_life' interval ';';
 instance: type=identifier name=identifier (';' | '{' setting+ '}' ';'?);
 setting: identifier '=' (value | distribution | duration) ';';
 path: identifier ('.' identifier)*;
-connection: source=path arrow=('->'|'-|') target=path ('weight' (value | parameter=path))? ';';
+connection: source=path arrow=('->'|'-|') target=path ('weight' (value | parameter=path))? ('delay' interval)? ';';
 trigger: ('when' path 'crosses' direction=('above'|'below') value | 'after' interval)
-         '{' ('emit' eventName=identifier ';' | 'choose' '{' branch+ '}') '}';
-branch: NUM '%' ':' 'emit' identifier ';';
+         '{' ('emit' eventName=identifier deferred? ';' | 'choose' '{' branch+ '}') '}';
+branch: NUM '%' ':' 'emit' identifier deferred? ';';
 handler: 'on' path '{' action+ '}';
-action: path '+=' expr ';';
+action: path '+=' expr ';' | 'emit' identifier deferred ';';
+deferred: 'after' interval;
 typeDef: 'type' identifier '=' baseType ';';
 baseType: 'real' ('[' value '..' value ']')? | 'time';
 annotation: ':' (baseType | identifier) modeName=('clamp'|'strict')?;
@@ -33,7 +34,7 @@ expr: '-' expr
 change: 'at' duration path '=' value ';';
 interval: duration | path;
 duration: NUM unit=('s'|'ms');
-identifier: ID | 'decay' | 'agent' | 'import' | 'real' | 'type' | 'time' | 'strict' | 'clamp';
+identifier: ID | 'decay' | 'agent' | 'import' | 'real' | 'type' | 'time' | 'strict' | 'clamp' | 'delay';
 ID: [a-zA-Z_][a-zA-Z_0-9]*;
 NUM: [0-9]+ ('.' [0-9]+)?;
 COMMENT: '//' ~[\r\n]* -> skip;

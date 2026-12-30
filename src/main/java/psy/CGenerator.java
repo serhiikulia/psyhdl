@@ -10,7 +10,25 @@ final class CGenerator {
     private final Model m;
     private final StringBuilder code = new StringBuilder();
 
-    CGenerator(Model model) { m = model; }
+    private final Map<Integer,Integer> queues = new TreeMap<>();
+
+    CGenerator(Model model) {
+        m = model;
+        for (var trigger : m.triggers())
+            for (var outcome : trigger.outcomes()) reserve(outcome.event(), outcome.lag());
+        for (var schedule : m.schedules()) reserve(schedule.event(), schedule.lag());
+    }
+
+    private void reserve(String event, int lag) {
+        if (lag > 0 && lag <= m.ticks()) queues.merge(m.events().indexOf(event), lag, Math::max);
+    }
+
+    private String emit(String event, int lag) {
+        int index = m.events().indexOf(event);
+        if (lag == 0) return "fired[" + index + "] = 1;";
+        if (lag > m.ticks()) return "(void)0;";
+        return "queue" + index + "[(tick + " + lag + ") % " + queues.get(index) + "] = 1;";
+    }
 
     static Path write(Model model, Path source) throws IOException {
         Path dir = Files.createDirectories(Path.of("build", "c"));
@@ -79,7 +97,7 @@ final class CGenerator {
             var option = options.get(i);
             String branch = i == 0 ? "" : "else ";
             if (i < options.size()-1) branch += "if (draw < " + literal(option.upperPercent()) + ") ";
-            line("                " + branch + "fired[" + m.events().indexOf(option.event()) + "] = 1;");
+            line("                " + branch + emit(option.event(), option.lag()));
         }
         line("            }");
     }
@@ -107,11 +125,11 @@ final class CGenerator {
                 line(new String(in.readAllBytes(), StandardCharsets.UTF_8));
             }
         }
-        line("enum { N = " + m.names().size() + " };");
-        line("static const double initial[N] = {" + Arrays.stream(m.initial())
+        line("enum { N = " + m.names().size() + ", TOTAL = N + " + m.delays().size() + " };");
+        line("static const double initial[TOTAL] = {" + Arrays.stream(m.initial())
                 .mapToObj(Double::toString).collect(Collectors.joining(", ")) + "};");
         line("int main(void) {");
-        line("    static double v[N], prev[N];");
+        line("    static double v[TOTAL], prev[TOTAL];");
         String header = (multi ? "run_id," : "") + "time_s," + String.join(",", m.names());
         line("    puts(\"" + header + m.events().stream().map(s -> ",event." + s)
                 .collect(Collectors.joining()) + "\");");
@@ -119,6 +137,14 @@ final class CGenerator {
         line("    for (long long run = 1; run <= " + exp.repeats() + "; ++run) {");
         line("        long long tick = 0;");
         if (stochastic) line("        uint64_t rng = next_word(&series);");
+        queues.forEach((id, size) -> {
+            line("        static unsigned char queue" + id + "[" + size + "];");
+            line("        memset(queue" + id + ", 0, sizeof queue" + id + ");");
+        });
+        for (var delay : m.delays()) {
+            if (delay.lag() <= m.ticks())
+                line("        static double history" + delay.hidden() + "[" + delay.lag() + "];");
+        }
         line("        memcpy(v, initial, sizeof v);");
         exp.samples().forEach((i, dist) -> {
             line("        v[" + i + "] = " + literal(dist.mean()) + " + " + literal(dist.sigma()) + " * gaussian(&rng);");
@@ -130,8 +156,21 @@ final class CGenerator {
         line("        for (;; ++tick) {");
         if (!m.events().isEmpty()) line("            int fired[" + m.events().size() + "] = {0};");
         changes();
+        for (var delay : m.delays()) {
+            if (delay.lag() <= m.ticks())
+                line("            if (tick >= " + delay.lag() + ") v[" + delay.hidden()
+                    + "] = history" + delay.hidden() + "[tick % " + delay.lag() + "];");
+        }
         propagate();
+        queues.forEach((id, size) -> {
+            String cell = "queue" + id + "[tick % " + size + "]";
+            line("            fired[" + id + "] = " + cell + ";");
+            line("            " + cell + " = 0;");
+        });
         m.triggers().forEach(this::trigger);
+        for (var schedule : m.schedules())
+            line("            if (fired[" + m.events().indexOf(schedule.cause()) + "]) "
+                    + emit(schedule.event(), schedule.lag()));
         // prev can be reused for the event snapshot after all crossings are evaluated.
         if (!m.actions().isEmpty()) {
             line("            memcpy(prev, v, sizeof v);");
@@ -153,6 +192,10 @@ final class CGenerator {
         line("            putchar('\\n');");
         line("            if (tick == " + m.ticks() + ") break;");
         line("            memcpy(prev, v, sizeof v);");
+        for (var delay : m.delays()) {
+            if (delay.lag() <= m.ticks())
+                line("            history" + delay.hidden() + "[tick % " + delay.lag() + "] = v[" + delay.source() + "];");
+        }
         m.retention().forEach((i, factor) -> {
             line("            v[" + i + "] *= " + literal(factor) + ";");
             bound(i, "tick + 1");

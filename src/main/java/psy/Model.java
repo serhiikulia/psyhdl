@@ -7,20 +7,22 @@ import java.util.*;
 record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
              Map<Integer, Map<Integer, Double>> changes, BigDecimal step, int ticks,
              List<String> events, List<Trigger> triggers, List<Update> actions,
-             Map<Integer,Integer> bindings, Map<Integer,Double> retention,
+             List<Schedule> schedules, List<Delay> delays, Map<Integer,Integer> bindings, Map<Integer,Double> retention,
              Set<Integer> dynamicWeights, Map<Integer,Types.Range> ranges, Experiment experiment) {
     record Experiment(long seed, int repeats, Map<Integer,Normal> samples) {}
     record Normal(double mean, double sigma) {}
-    record Outcome(String event, double upperPercent) {}
+    record Outcome(String event, double upperPercent, int lag) {}
+    record Schedule(String cause, String event, int lag) {}
+    record Delay(int source, int hidden, int lag) {}
 
     sealed interface Trigger {
         List<Outcome> outcomes();
 
-        default String select(RunRandom random) {
-            if (outcomes().size() == 1) return outcomes().getFirst().event();
+        default Outcome select(RunRandom random) {
+            if (outcomes().size() == 1) return outcomes().getFirst();
             double draw = random.unit() * 100;
             for (var outcome : outcomes())
-                if (draw < outcome.upperPercent()) return outcome.event();
+                if (draw < outcome.upperPercent()) return outcome;
             throw new IllegalStateException("Incomplete probability distribution");
         }
 
@@ -63,7 +65,13 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
     }
 
     private void simulateRun(PrintStream out, int run, RunRandom random) {
-        double[] current = initial.clone();
+        double[] current = Arrays.copyOf(initial, initial.length + delays.size());
+        var pending = new HashMap<Integer,Set<String>>();
+        double[][] history = new double[delays.size()][];
+        for (int i = 0; i < delays.size(); i++) {
+            int lag = delays.get(i).lag();
+            if (lag <= ticks) history[i] = new double[lag];
+        }
         for (var entry : experiment.samples().entrySet()) {
             int slot = entry.getKey();
             var dist = entry.getValue();
@@ -79,12 +87,27 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
             for (var change : changes.getOrDefault(tick, Map.of()).entrySet())
                 current[change.getKey()] = change.getValue();
 
+            for (int i = 0; i < delays.size(); i++) {
+                var delay = delays.get(i);
+                if (tick >= delay.lag()) current[delay.hidden()] = history[i][tick % delay.lag()];
+            }
             propagate(current, tick);
 
             // After the buffer swap, next still holds the previous tick.
             fired.clear();
-            for (Trigger trigger : triggers)
-                if (trigger.fires(tick, next, current)) fired.add(trigger.select(random));
+            var due = pending.remove(tick);
+            if (due != null) fired.addAll(due);
+            for (Trigger trigger : triggers) {
+                if (!trigger.fires(tick, next, current)) continue;
+                var selected = trigger.select(random);
+                if (selected.lag() == 0) fired.add(selected.event());
+                else if (selected.lag() <= ticks - tick)
+                    pending.computeIfAbsent(tick + selected.lag(), k -> new HashSet<>()).add(selected.event());
+            }
+            for (var schedule : schedules) {
+                if (fired.contains(schedule.cause()) && schedule.lag() <= ticks - tick)
+                    pending.computeIfAbsent(tick + schedule.lag(), k -> new HashSet<>()).add(schedule.event());
+            }
             if (!fired.isEmpty()) {
                 double[] snapshot = current.clone();
                 for (Update action : actions) {
@@ -106,11 +129,16 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
 
             if (experiment.repeats() > 1) out.print(run + ",");
             out.print(step.multiply(BigDecimal.valueOf(tick)).toPlainString());
-            for (double x : current) out.print("," + x);
+            for (int i = 0; i < names.size(); i++) out.print("," + current[i]);
             for (String event : events) out.print(fired.contains(event) ? ",1" : ",0");
             out.println();
             if (tick == ticks) break;
 
+            // Store the final sample after handlers and bounds, before integration.
+            for (int i = 0; i < delays.size(); i++) {
+                var delay = delays.get(i);
+                if (delay.lag() <= ticks - tick) history[i][tick % delay.lag()] = current[delay.source()];
+            }
             // All derivatives read the same snapshot.
             System.arraycopy(current, 0, next, 0, current.length);
             for (var memory : retention.entrySet()) {
