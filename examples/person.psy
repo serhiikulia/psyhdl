@@ -1,0 +1,31 @@
+module Response {
+    input signal stimulus;
+    state level = 0;
+    continuous {
+        d(level)/dt = stimulus - level;
+    }
+    when level crosses above 0.5 { emit alert; }
+}
+
+module Person {
+    input signal threat;
+    Response fear;
+    Response anxiety;
+
+    threat -> fear.stimulus;
+    fear.level -> anxiety.stimulus;
+    anxiety.level -| fear.level weight 0.25;
+}
+
+module Pair {
+    Person first;
+    Person second;
+}
+
+experiment Comparison for Pair {
+    at 1s first.threat = 1;
+    at 4s first.threat = 0;
+    at 6s second.threat = 1;
+    at 9s second.threat = 0;
+    run 12s step 100ms;
+}

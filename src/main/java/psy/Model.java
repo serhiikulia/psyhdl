@@ -6,7 +6,8 @@ import java.util.*;
 
 record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
              Map<Integer, Map<Integer, Double>> changes, BigDecimal step, int ticks,
-             List<String> events, List<Trigger> triggers, List<Update> actions) {
+             List<String> events, List<Trigger> triggers, List<Update> actions,
+             Map<Integer,Integer> bindings) {
     sealed interface Trigger {
         String event();
         boolean fires(int tick, double[] before, double[] now);
@@ -29,6 +30,10 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
 
     interface Expr { double eval(double[] values); }
 
+    private void propagate(double[] values) {
+        bindings.forEach((target, source) -> values[target] = values[source]);
+    }
+
     void simulate(PrintStream out) {
         double[] current = initial.clone();
         double[] next = new double[current.length];
@@ -39,6 +44,8 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
         for (int tick = 0; tick <= ticks; tick++) {
             for (var change : changes.getOrDefault(tick, Map.of()).entrySet())
                 current[change.getKey()] = change.getValue();
+
+            propagate(current);
 
             // After the buffer swap, next still holds the previous tick.
             fired.clear();
@@ -53,6 +60,7 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
                     if (!Double.isFinite(current[i]))
                         throw new IllegalArgumentException("Non-finite " + names.get(i) + " at tick " + tick);
                 }
+                propagate(current);
             }
 
             out.print(step.multiply(BigDecimal.valueOf(tick)).toPlainString());

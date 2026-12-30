@@ -1,21 +1,23 @@
 grammar Psy;
-file: 'module' ID '{' decl+ ('continuous' '{' equation+ '}')? connection* trigger* handler* '}'
-      'experiment' ID '{' change* 'run' duration 'step' duration ';' '}' EOF;
-connection: source=ID arrow=('->'|'-|') target=ID 'weight' (value | parameter=ID) ';';
-trigger: ('when' ID 'crosses' direction=('above'|'below') value | 'after' duration)
+file: component+ 'experiment' ID ('for' root=ID)? '{' change* 'run' duration 'step' duration ';' '}' EOF;
+component: 'module' ID '{' (decl | instance)+ ('continuous' '{' equation+ '}')? connection* trigger* handler* '}';
+instance: type=ID name=ID ';';
+path: ID ('.' ID)*;
+connection: source=path arrow=('->'|'-|') target=path ('weight' (value | parameter=path))? ';';
+trigger: ('when' path 'crosses' direction=('above'|'below') value | 'after' duration)
          '{' 'emit' eventName=ID ';' '}';
-handler: 'on' ID '{' action+ '}';
-action: ID '+=' expr ';';
+handler: 'on' path '{' action+ '}';
+action: path '+=' expr ';';
 decl: (kind=('state'|'parameter') ID '=' value | kind='input' 'signal' ID) ';';
 value: '-'? NUM;
 equation: 'd' '(' ID ')' '/' 'dt' '=' expr ';';
 expr: '-' expr
     | '(' expr ')'
     | NUM
-    | ID
+    | path
     | expr op=('*'|'/') expr
     | expr op=('+'|'-') expr;
-change: 'at' duration ID '=' value ';';
+change: 'at' duration path '=' value ';';
 duration: NUM unit=('s'|'ms');
 ID: [a-zA-Z_][a-zA-Z_0-9]*;
 NUM: [0-9]+ ('.' [0-9]+)?;

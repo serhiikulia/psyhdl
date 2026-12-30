@@ -38,9 +38,12 @@ final class Compiler {
     }
 
     private Model build(FileContext file) {
-        double[] initial = new double[file.decl().size()];
-        for (var decl : file.decl()) {
-            String name = decl.ID().getText();
+        var hierarchy = new Hierarchy(file);
+        var declarations = hierarchy.collect(ComponentContext::decl);
+        double[] initial = new double[declarations.size()];
+        for (var item : declarations) {
+            var decl = item.node();
+            String name = item.prefix() + decl.ID().getText();
             require(!name.equals("time_s") && !slots.containsKey(name), decl, "Duplicate or reserved name " + name);
             int i = slots.size();
             slots.put(name, i);
@@ -50,26 +53,38 @@ final class Compiler {
         }
         var states = Set.copyOf(pending);
         var rates = new LinkedHashMap<Integer,Model.Expr>();
-        for (var eq : file.equation()) {
-            String name = eq.ID().getText();
+        for (var item : hierarchy.collect(ComponentContext::equation)) {
+            var eq = item.node();
+            String prefix = item.prefix();
+            String name = prefix + eq.ID().getText();
             require(pending.remove(name), eq, "Expected state without a previous equation: " + name);
-            rates.put(slots.get(name), expression(eq.expr()));
+            rates.put(slots.get(name), expression(eq.expr(), prefix));
         }
         var incoming = new LinkedHashMap<Integer, List<Model.Expr>>();
-        for (var link : file.connection()) {
-            String source = link.source.getText();
-            String target = link.target.getText();
+        var bindings = new LinkedHashMap<Integer,Integer>();
+        for (var item : hierarchy.collect(ComponentContext::connection)) {
+            var link = item.node();
+            String prefix = item.prefix();
+            String source = prefix + link.source.getText();
+            String target = prefix + link.target.getText();
             require(slots.containsKey(source), link, "Unknown source " + source);
             int from = slots.get(source);
             Integer to = slots.get(target);
+            if (inputs.contains(target)) {
+                require(link.target.ID().size() > 1 && link.arrow.getText().equals("->")
+                        && link.value() == null && link.parameter == null,
+                        link, "Use an unweighted -> to drive a child input");
+                require(bindings.put(to, from) == null, link, "Multiple drivers for " + target);
+                continue;
+            }
             require(states.contains(target),
                     link, "Expected state target " + target);
             pending.remove(target);
             double weight;
             if (link.parameter == null) {
-                weight = number(link.value());
+                weight = link.value() == null ? 1 : number(link.value());
             } else {
-                String name = link.parameter.getText();
+                String name = prefix + link.parameter.getText();
                 Integer slot = slots.get(name);
                 require(slot != null && !inputs.contains(name) && !states.contains(name), link, "Expected weight parameter " + name);
                 weight = initial[slot];
@@ -94,8 +109,8 @@ final class Compiler {
         int ticks = tick(file.duration(0), step);
         var changes = new HashMap<Integer, Map<Integer, Double>>();
         for (var change : file.change()) {
-            String name = change.ID().getText();
-            require(inputs.contains(name), change, "Expected input: " + name);
+            String name = change.path().getText();
+            require(inputs.contains(name) && !bindings.containsKey(slots.get(name)), change, "Expected input: " + name);
             int t = tick(change.duration(), step);
             require(t <= ticks, change, "Change after end");
             var row = changes.computeIfAbsent(t, k -> new HashMap<>());
@@ -103,32 +118,52 @@ final class Compiler {
         }
         var events = new LinkedHashSet<String>();
         var triggers = new ArrayList<Model.Trigger>();
-        for (var t : file.trigger()) {
-            String event = t.eventName.getText();
+        for (var item : hierarchy.collect(ComponentContext::trigger)) {
+            var t = item.node();
+            String prefix = item.prefix();
+            String event = prefix + t.eventName.getText();
             events.add(event);
             if (t.duration() != null) {
                 int at = tick(t.duration(), step);
                 require(at <= ticks, t, "Event after end");
                 triggers.add(new Model.Timer(event, at));
             } else {
-                String name = t.ID(0).getText();
+                String name = prefix + t.path().getText();
                 require(slots.containsKey(name), t, "Unknown name " + name);
                 triggers.add(new Model.Crossing(event, slots.get(name), number(t.value()),
                         t.direction.getText().equals("above")));
             }
         }
         var actions = new ArrayList<Model.Update>();
-        for (var h : file.handler()) {
-            String event = h.ID().getText();
+        for (var item : hierarchy.collect(ComponentContext::handler)) {
+            var h = item.node();
+            String prefix = item.prefix();
+            String event = prefix + h.path().getText();
             require(events.contains(event), h, "No trigger for " + event);
             for (var a : h.action()) {
-                Integer i = slots.get(a.ID().getText());
-                require(i != null && rates.containsKey(i), a, "Expected state " + a.ID().getText());
-                actions.add(new Model.Update(event, i, expression(a.expr())));
+                Integer i = slots.get(prefix + a.path().getText());
+                require(i != null && rates.containsKey(i), a, "Expected state " + a.path().getText());
+                actions.add(new Model.Update(event, i, expression(a.expr(), prefix)));
             }
         }
         return new Model(List.copyOf(slots.keySet()), initial, rates, changes, step, ticks,
-                List.copyOf(events), triggers, actions);
+                List.copyOf(events), triggers, actions, resolve(bindings, file));
+    }
+
+    // Collapse input chains to their ultimate driver, independent of declaration order.
+    private static Map<Integer,Integer> resolve(Map<Integer,Integer> bindings, FileContext file) {
+        var resolved = new LinkedHashMap<Integer,Integer>();
+        for (int target : bindings.keySet()) {
+            int source = target;
+            var chain = new LinkedHashSet<Integer>();
+            while (bindings.containsKey(source) && !resolved.containsKey(source)) {
+                require(chain.add(source), file, "Cyclic input bindings");
+                source = bindings.get(source);
+            }
+            int driver = resolved.getOrDefault(source, source);
+            for (int slot : chain) resolved.put(slot, driver);
+        }
+        return resolved;
     }
 
     private static BigDecimal seconds(DurationContext ctx) {
@@ -143,22 +178,22 @@ final class Compiler {
         }
     }
 
-    private Model.Expr expression(ExprContext e) {
+    private Model.Expr expression(ExprContext e, String prefix) {
         if (e.NUM() != null) {
             double x = number(e);
             return v -> x;
         }
-        if (e.ID() != null) {
-            Integer i = slots.get(e.getText());
+        if (e.path() != null) {
+            Integer i = slots.get(prefix + e.getText());
             require(i != null, e, "Unknown name " + e.getText());
             return v -> v[i];
         }
-        var a = expression(e.expr(0));
+        var a = expression(e.expr(0), prefix);
         if (e.op == null) {
             if (e.start.getText().equals("-")) return v -> -a.eval(v);
             return a;
         }
-        var b = expression(e.expr(1));
+        var b = expression(e.expr(1), prefix);
         return switch (e.op.getText()) {
             case "+" -> v -> a.eval(v) + b.eval(v);
             case "-" -> v -> a.eval(v) - b.eval(v);
