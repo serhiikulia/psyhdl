@@ -5,6 +5,11 @@ import org.antlr.v4.runtime.CharStreams;
 
 public class Main {
     public static void main(String[] args) {
+        if (args.length == 1 && args[0].equals("--version")) {
+            var version = Main.class.getPackage().getImplementationVersion();
+            System.out.println("PsyHDL " + (version == null ? "dev" : version));
+            return;
+        }
         if (args.length >= 1 && args.length <= 2 && args[0].equals("studio")) {
             try { Studio.start(args.length == 2 ? Path.of(args[1]) : null); }
             catch (java.io.IOException e) { System.err.println(e); System.exit(1); }

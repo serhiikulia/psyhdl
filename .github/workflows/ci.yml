@@ -1,0 +1,42 @@
+name: PsyHDL CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc-14, clang-18]
+    env:
+      CC: ${{ matrix.cc }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Require a working C23 toolchain
+        run: |
+          "$CC" --version
+          echo 'int main(void) { return 0; }' | "$CC" -std=c23 -ffp-contract=off -x c - -lm -o /tmp/probe
+      - name: Build, test and package
+        run: ./gradlew --no-daemon clean test installDist distZip distTar
+      - name: Check native coverage and installed CLI
+        run: |
+          grep -q 'skipped="0"' build/test-results/test/TEST-psy.CGeneratorTest.xml
+          cd build/install/psyhdl
+          bin/psyhdl --version
+          bin/psyhdl test examples/emotional_state.psy
+          bin/psyhdl test examples/hypotheses.psy
+          bin/psyhdl check examples/project/main.psy
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: matrix.cc == 'gcc-14'
+        with:
+          name: psyhdl-distributions
+          path: build/distributions/*
+          if-no-files-found: error

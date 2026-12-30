@@ -18,3 +18,19 @@ test {
     inputs.dir('examples')
     inputs.property('nativeCompiler', System.getenv('CC') ?: 'cc')
 }
+
+version = '1.0.0'
+// ANTLR generates sources at build time. Ship only its runtime with the application.
+configurations.runtimeClasspath.exclude group: 'org.antlr', module: 'antlr4'
+jar { manifest { attributes('Implementation-Version': project.version) } }
+distributions {
+    main {
+        contents {
+            from('docs') { into 'docs' }
+            from('examples') { into 'examples' }
+            from('src/main/resources/stdlib') { into 'stdlib' }
+            from('src/main/antlr') { into 'grammar' }
+            from('.') { include 'README.md', 'LICENSE', 'LICENSE.txt' }
+        }
+    }
+}

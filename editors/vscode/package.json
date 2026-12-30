@@ -1,0 +1,16 @@
+{
+  "name": "psyhdl",
+  "displayName": "PsyHDL",
+  "description": "Syntax highlighting and editing support for PsyHDL models (.psy).",
+  "version": "1.0.0",
+  "publisher": "serhiikulia",
+  "license": "Apache-2.0",
+  "repository": {"type":"git","url":"https://github.com/serhiikulia/psyhdl.git"},
+  "engines": {"vscode": "^1.85.0"},
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "languages": [{"id":"psyhdl","aliases":["PsyHDL"],"extensions":[".psy"],"configuration":"./language-configuration.json"}],
+    "grammars": [{"language":"psyhdl","scopeName":"source.psyhdl","path":"./syntaxes/psyhdl.tmLanguage.json"}],
+    "snippets": [{"language":"psyhdl","path":"./snippets.json"}]
+  }
+}

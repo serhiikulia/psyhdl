@@ -1,0 +1,14 @@
+{
+  "PsyHDL experiment": {
+    "prefix":"psyexperiment",
+    "body":["experiment ${1:Pulse} {","    at 0s ${2:stimulus} = 1;","    run ${3:5s} step ${4:100ms};","    $0","}"]
+  },
+  "PsyHDL module": {
+    "prefix":"psymodule",
+    "body":["module ${1:Response} {","    input signal ${2:stimulus};","    state ${3:level}: real [0..1] clamp = 0;","    continuous { d($3)/dt = $2 - $3; }","    $0","}"]
+  },
+  "PsyHDL invariant": {
+    "prefix":"psyalways",
+    "body":["assert always { ${1:level} >= 0 && $1 <= 1; }"]
+  }
+}
