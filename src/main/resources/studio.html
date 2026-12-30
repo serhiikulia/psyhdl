@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="uk">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PsyHDL Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10161f;color:#e0e8f4;font:14px system-ui;color-scheme:dark}
+header,nav,.bar{display:flex;align-items:center;gap:9px;padding:12px 16px;border-bottom:1px solid #303c4b;flex-wrap:wrap}
+header{background:#192330}strong{font-size:19px;color:#72e6cf;margin-right:12px}
+button,select,input,textarea{font:inherit;border:1px solid #364458;background:#1f2b3b;border-radius:6px;padding:7px 10px;color:inherit}
+button,select{cursor:pointer}button:hover,select:hover{border-color:#64dbc2}button:disabled{opacity:.45}
+#run{background:#72e6cf;color:#0c2927;font-weight:700;margin-left:auto}
+#name,small{color:#9bacc2}#status{color:#72e6cf;margin-left:auto;white-space:pre-wrap}
+main{display:grid;grid-template-columns:minmax(0,1fr) 267px}
+#board{overflow:auto;background:radial-gradient(#293648 1px,transparent 1px) 0 0/20px 20px;height:44vh;min-height:340px}
+svg{display:block;min-width:100%;user-select:none;touch-action:none}
+.node{cursor:grab}.edge{cursor:pointer}.node:hover rect,.selected rect{stroke-width:3}
+.edge:hover path,.edge.selected path{stroke-width:4}
+aside{padding:15px;background:#161f2c;border-left:1px solid #303c4b;max-height:max(340px,44vh);overflow:auto}
+h3{margin:0 0 14px;font-size:15px}aside label{display:block;color:#adbed1;font-size:13px;margin:10px 0}
+aside input,aside select,aside textarea{width:100%;margin-top:5px;color:#e0e8f4}
+#apply{color:#72e6cf;margin-right:8px}#remove{color:#ff9a99}
+.bar{border-top:1px solid #303c4b;padding:7px 16px}
+.active{color:#72e6cf;border-color:#72e6cf}
+textarea{font:14px/1.55 monospace;tab-size:4}
+#code,iframe{display:block;width:100%;height:36vh;min-height:280px;background:#0d131b;border:0;border-radius:0;padding:14px 20px;color:#d6e7fa}
+iframe{padding:0;height:76vh} [hidden]{display:none!important}
+@media(max-width:760px){main{display:block}aside{border-top:1px solid #303c4b}#run{margin-left:0}}
+</style>
+<header><strong>∿ PsyHDL Studio</strong><button id="fresh">Новий</button><button id="open">Відкрити</button>
+<input type="file" id="file" accept=".psy" hidden><button id="save">Зберегти</button>
+<span id="name"></span><button id="run">▶ Симуляція</button></header>
+<nav>Модуль <select id="modules" aria-label="Модуль"></select>
+<button id="add">＋ Компонент</button><button id="connect">↗ Зв’язок</button>
+<button id="trigger">◇ Подія</button><button id="layout">Вирівняти</button><button id="undo">↶ Скасувати</button></nav>
+<main><div id="board"><svg id="diagram" aria-label="Схема"></svg></div>
+<aside><h3 id="caption"></h3><div id="fields"></div>
+<button id="apply">Застосувати</button><button id="remove">Видалити</button></aside></main>
+<div class="bar"><button id="source" class="active">Код .psy</button><button id="result" disabled>Графіки</button><span id="status" role="status"></span></div>
+<textarea id="code" spellcheck="false" aria-label="Код PsyHDL"></textarea>
+<iframe id="viewer" title="Графіки" sandbox="allow-scripts" hidden></iframe>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), code=$('code'), svg=$('diagram');
+const example=`module Response {
+    input signal threat;
+    input signal safety;
+    state fear = 0;
+    state vigilance = 0;
+
+    threat -> fear weight 0.8;
+    safety -| fear weight 0.4;
+    fear -| fear weight 1;
+    fear -> vigilance weight 0.5;
+    vigilance -| vigilance weight 0.5;
+
+    when vigilance crosses above 0.4 { emit alert; }
+}
+experiment Pulse {
+    at 1s threat = 1;
+    at 4s safety = 1;
+    at 6s threat = 0;
+    at 6s safety = 0;
+    run 12s step 100ms;
+}`;
+let modules=[], current, selected, parsed=null, saved='', filename, timer, serial=0;
+const positions=new Map(), historyStack=[];
+const colors={input:'#76c0ff',state:'#69dec4',parameter:'#c0a4ff',memory:'#f2c477',event:'#ff9e8b',instance:'#ced7e9'};
+function status(text,error=false){
+    $('status').textContent=text;
+    $('status').style.color=error?'#ff9e8b':'#72e6cf';
+}
+async function post(path,body=''){
+    const response=await fetch('/'+path,{method:'POST',headers:{'X-Psy':'1'},body});
+    const text=await response.text();
+    if(!response.ok) throw Error(text);
+    return text;
+}
+function tab(result){
+    code.hidden=result;
+    $('viewer').hidden=!result;
+    $('source').classList.toggle('active',!result);
+    $('result').classList.toggle('active',result);
+}
+function mark(){
+    $('name').textContent=filename+(saved===code.value?'':' •');
+    $('result').disabled=true;
+    $('undo').disabled=!historyStack.length;
+    tab(false);
+}
+function load(name,text){
+    filename=name;
+    code.value=text;
+    saved=code.value;
+    current=null;
+    historyStack.length=0;
+    positions.clear();
+    mark();
+    refresh();
+}
+function decode(data){
+    const list=[];
+    for(const row of data.trimEnd().split('\n')){
+        const [a,b,c,...args]=row.split('\t');
+        if(a==='module') list.push({name:b,decl:+c,link:+args[0],trigger:+args[1],items:[]});
+        else list.at(-1).items.push({start:+a,end:+b,kind:c,args});
+    }
+    return list;
+}
+async function refresh(){
+    clearTimeout(timer);
+    const id=++serial, text=code.value;
+    for(const key of ['add','trigger','connect','modules','layout']) $(key).disabled=true;
+    parsed=null;
+    try{
+        const data=await post('graph',text);
+        if(serial!==id || code.value!==text) return;
+        modules=decode(data);
+        parsed=text;
+        const index=Math.max(0,modules.findIndex(m=>m.name===current?.name));
+        $('modules').replaceChildren(...modules.map((m,i)=>new Option(m.name,i)));
+        $('modules').value=index;
+        current=modules[index];
+        for(const key of ['add','trigger','connect','modules','layout']) $(key).disabled=false;
+        select(null);
+        status('Схему оновлено');
+    }catch(err){
+        if(serial!==id)return;
+        svg.replaceChildren();
+        status(err.message,true);
+    }
+}
+function select(item){
+    selected=item;
+    $('fields').replaceChildren();
+    $('remove').hidden=!item || item.start===undefined;
+    $('apply').hidden=!item;
+    $('caption').textContent=!item?'Властивості':item.kind==='link'?'Зв’язок':'Компонент';
+    if(!item) $('fields').textContent='Виберіть вузол або стрілку. Перетягуйте вузли для зміни розташування.';
+    else if(item.kind==='link'){
+        const [from,to,op,weight]=item.args;
+        field('from','Джерело',from);
+        field('op','Вплив',op,['->','-|']);
+        field('to','Ціль',to);
+        field('weight','Вага (необов’язково)',weight);
+    }else if(item.kind==='event'){
+        $('caption').textContent='Тригер події';
+        field('rule','Повний блок тригера',item.start===undefined?'after 1s { emit pulse; }':[...parsed].slice(item.start,item.end).join(''));
+    }else{
+        field('kind','Тип',item.kind,['input','state','parameter','memory','instance']);
+        field('signal','Ім’я',item.args[0]);
+        field('value','Значення або тип модуля',item.args[1]);
+        $('kind').onchange=()=>{$('value').parentNode.hidden=$('kind').value==='input'};
+        $('kind').onchange();
+    }
+    draw();
+}
+function field(id,title,value='',options){
+    const label=document.createElement('label');
+    label.textContent=title;
+    const input=document.createElement(options?'select':id==='rule'?'textarea':'input');
+    if(options)input.append(...options.map(x=>new Option(x,x)));
+    if(id==='rule')input.rows=6;
+    input.id=id;
+    input.value=value;
+    label.append(input);
+    $('fields').append(label);
+}
+function patch(text){
+    if(parsed!==code.value || !selected)return status('Перевірте синтаксис коду',true);
+    if(selected.start===undefined && !text.trim())return;
+    const at=selected.start??(selected.kind==='link'?current.link:selected.kind==='event'?current.trigger:current.decl);
+    const chars=[...parsed];
+    historyStack.push(parsed);
+    chars.splice(at,(selected.end??at)-at,(selected.start===undefined?'\n    ':'')+text);
+    code.value=chars.join('');
+    mark();
+    refresh();
+}
+$('apply').onclick=()=>{
+    const val=id=>$(id).value.trim();
+    if(selected.kind==='link') patch(val('from')+' '+val('op')+' '+val('to')+(val('weight')?' weight '+val('weight'):'')+';');
+    else if(selected.kind==='event') patch(val('rule'));
+    else{
+        const kind=val('kind'), name=val('signal'), value=val('value');
+        patch(kind==='input'?'input signal '+name+';':kind==='instance'?value+' '+name+';':kind+' '+name+' = '+value+';');
+    }
+};
+$('remove').onclick=()=>patch('');
+$('undo').onclick=()=>{if(historyStack.length){code.value=historyStack.pop();mark();refresh()}};
+$('add').onclick=()=>select({kind:'state',args:['','0']});
+$('trigger').onclick=()=>select({kind:'event',args:[]});
+$('connect').onclick=()=>select({kind:'link',args:['','','->','']});
+$('modules').onchange=()=>{current=modules[+$('modules').value];select(null)};
+$('layout').onclick=()=>{positions.clear();draw()};
+function el(tag,attrs,parent=svg,text){
+    const n=document.createElementNS(svg.namespaceURI,tag);
+    for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);
+    if(text!==undefined)n.textContent=text;
+    parent.append(n);
+    return n;
+}
+function draw(){
+    svg.replaceChildren();
+    if(!current || parsed!==code.value)return;
+    const nodes=new Map(),edges=[];
+    const counts=[0,0,0,0];
+    for(const item of current.items){
+        const [name,value]=item.args;
+        if(item.kind==='link'){edges.push(item);continue}
+        const event=item.kind==='event', id=event?'event.'+name:name;
+        if(event && value)edges.push({kind:'trigger',args:[value,id,'->',''],item});
+        const col=event?3:item.kind==='state'||item.kind==='instance'?1+((counts[1]+counts[2])%2):0;
+        const key=current.name+':'+id;
+        const pos=positions.get(key)||{x:24+col*235,y:60+counts[col]*135};
+        counts[col]++;
+        nodes.set(id,{...pos,key,item,name,value});
+    }
+    svg.setAttribute('width',Math.max(900,...Array.from(nodes.values(),n=>n.x+195)));
+    svg.setAttribute('height',Math.max(320,...Array.from(nodes.values(),n=>n.y+106)));
+    const defs=el('defs',{});
+    for(const [id,color] of [['up','#69dec4'],['down','#ff928c'],['event','#f2c477']]){
+        const marker=el('marker',{id,markerWidth:8,markerHeight:8,refX:7,refY:4,orient:'auto'},defs);
+        el('path',{d:id==='down'?'M5 0 H7 V8 H5Z':'M0 0 L8 4 L0 8Z',fill:color},marker);
+    }
+    const seen=new Map();
+    for(const edge of edges){
+        const [from,to,op,w]=edge.args, a=nodes.get(from.split('.')[0]),b=nodes.get(to)||nodes.get(to.split('.')[0]);
+        if(!a||!b)continue;
+        const kind=edge.item?'event':op==='->'?'up':'down';
+        const color=kind==='up'?colors.state:kind==='down'?'#ff928c':colors.memory;
+        const key=from+':'+to, index=seen.get(key)||0;
+        seen.set(key,index+1);
+        const g=el('g',{class:'edge'+(edge===selected?' selected':'')});
+        el('title',{},g,from+' '+op+' '+to);
+        const right=b.x>=a.x;
+        const x=a.x+(right?150:0),y=a.y+32,u=b.x+(right?0:150),v=b.y+32;
+        const bend=22+index*40;
+        let d;
+        if(a===b)d='M'+(a.x+36)+' '+a.y+' c-22 -62 99 -62 77 0';
+        else if(Math.abs(a.x-b.x)<154){
+            const side=Math.max(a.x,b.x)+190+index*25;
+            d='M'+(a.x+150)+' '+y+' C'+side+' '+y+' '+side+' '+v+' '+(b.x+150)+' '+v;
+        }else d='M'+x+' '+y+' Q'+((x+u)/2)+' '+((y+v)/2+(right?-bend:bend))+' '+u+' '+v;
+        el('path',{d,fill:'none',stroke:color,'stroke-width':2,'stroke-dasharray':edge.item?'5 4':'none','marker-end':'url(#'+kind+')'},g);
+        const hit=el('path',{d,fill:'none',stroke:'transparent','stroke-width':14},g);
+        const mid=hit.getPointAtLength(hit.getTotalLength()/2);
+        const label=edge.item?'when':w||op;
+        el('text',{x:mid.x,y:mid.y+4,fill:color,'text-anchor':'middle','font-size':12,stroke:'#10161f','stroke-width':5,'paint-order':'stroke'},g,label);
+        g.onclick=()=>select(edge.item||edge);
+    }
+    for(const node of nodes.values()){
+        const {x,y,item,name,value}=node,c=colors[item.kind];
+        const g=el('g',{class:'node'+(item===selected?' selected':''),transform:'translate('+x+' '+y+')'});
+        el('rect',{width:150,height:64,rx:9,fill:'#192737',stroke:c},g);
+        el('title',{},g,name+' '+(value||''));
+        const short=s=>s.length>18?s.slice(0,17)+'…':s;
+        el('text',{x:12,y:23,fill:c,'font-size':12},g,short(item.kind+(value&&item.kind!=='event'?' · '+value:'')));
+        el('text',{x:12,y:46,fill:'#edf4ff','font-weight':600},g,short(name));
+        g.onpointerdown=e=>{
+            const dx=e.clientX,dy=e.clientY;
+            svg.setPointerCapture(e.pointerId);
+            svg.onpointermove=p=>{
+                positions.set(node.key,{x:Math.max(5,x+p.clientX-dx),y:Math.max(54,y+p.clientY-dy)});
+                draw();
+            };
+            svg.onpointerup=svg.onpointercancel=()=>{svg.onpointermove=svg.onpointerup=svg.onpointercancel=null;select(item)};
+        };
+    }
+}
+$('source').onclick=()=>tab(false);
+$('result').onclick=()=>tab(true);
+$('run').onclick=async()=>{
+    clearTimeout(timer);
+    if(parsed!==code.value)await refresh();
+    if(parsed!==code.value)return;
+    const text=code.value;
+    $('run').disabled=true;
+    status('Симуляція…');
+    try{
+        const html=await post('simulate',text);
+        if(code.value!==text)return;
+        $('viewer').srcdoc=html;
+        $('result').disabled=false;
+        tab(true);
+        status('Симуляцію завершено');
+        $('viewer').scrollIntoView({block:'nearest'});
+    }catch(e){status(e.message,true);tab(false)}
+    finally{$('run').disabled=false}
+};
+code.oninput=()=>{
+    mark();
+    historyStack.length=0;
+    $('undo').disabled=true;
+    clearTimeout(timer);
+    timer=setTimeout(refresh,250);
+};
+function discard(){return code.value===saved||confirm('Відкинути незбережені зміни?')}
+$('fresh').onclick=()=>{if(discard())load('new.psy',example)};
+$('open').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+    const f=e.target.files[0];
+    if(f && discard())load(f.name,await f.text());
+    e.target.value='';
+};
+$('save').onclick=()=>{
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([code.value],{type:'text/plain;charset=utf-8'}));
+    a.download=filename;
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    saved=code.value;
+    $('name').textContent=filename;
+};
+window.onbeforeunload=e=>{if(code.value!==saved){e.preventDefault();e.returnValue=''}};
+post('source').then(data=>{
+    const i=data.indexOf('\n');
+    if(i<0)load('response.psy',example);
+    else load(data.slice(0,i),data.slice(i+1));
+}).catch(e=>status(e.message,true));
+</script>
+</html>

@@ -11,6 +11,10 @@ final class Compiler {
     private final Set<String> pending = new LinkedHashSet<>();
 
     static Model compile(CharStream source) {
+        return new Compiler().build(parse(source));
+    }
+
+    static FileContext parse(CharStream source) {
         var errors = new BaseErrorListener() {
             @Override public void syntaxError(Recognizer<?,?> r, Object token, int line,
                     int col, String msg, RecognitionException ex) {
@@ -23,7 +27,7 @@ final class Compiler {
         var parser = new PsyParser(new CommonTokenStream(lexer));
         parser.removeErrorListeners();
         parser.addErrorListener(errors);
-        return new Compiler().build(parser.file());
+        return parser.file();
     }
 
     private static void require(boolean ok, ParserRuleContext ctx, String message) {
