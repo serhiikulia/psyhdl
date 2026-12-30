@@ -8,13 +8,17 @@ import psy.PsyParser.*;
 
 final class Imports {
     private final Path root;
+    private final Map<ComponentContext,Types> types = new IdentityHashMap<>();
+
+    Types types(ComponentContext module) { return types.get(module); }
     private final Map<String,ComponentContext> loaded = new HashMap<>();
     private final Set<String> loading = new LinkedHashSet<>();
     private final Map<ComponentContext, Map<String,ComponentContext>> scopes = new IdentityHashMap<>();
 
     Imports(Path root) { this.root = root; }
 
-    Map<String,ComponentContext> register(List<InclusionContext> imports, List<ComponentContext> local) {
+    Map<String,ComponentContext> register(List<InclusionContext> imports, List<ComponentContext> local, List<TypeDefContext> definitions) {
+        Types namespace = new Types(definitions);
         var scope = new HashMap<String,ComponentContext>();
         for (var inclusion : imports) {
             String path = inclusion.qualified().getText();
@@ -28,6 +32,7 @@ final class Imports {
             if (scope.putIfAbsent(type, module) != null)
                 throw new IllegalArgumentException(module.start.getLine() + ": Duplicate module " + type);
             scopes.put(module, scope);
+            types.put(module, namespace);
         }
         return scope;
     }
@@ -43,7 +48,7 @@ final class Imports {
         ComponentContext module;
         if (path.startsWith("psy.")) {
             module = StandardLibrary.load(path);
-            register(List.of(), List.of(module));
+            register(List.of(), List.of(module), List.of());
         } else {
             if (root == null) throw new IllegalArgumentException("Local import " + path + " requires a project file");
             String relative = path.replace('.', '/') + ".psy";
@@ -56,7 +61,7 @@ final class Imports {
                 module = library.component();
                 if (!path.endsWith("." + module.identifier().getText()))
                     throw new IllegalArgumentException("Module name must match filename");
-                register(library.inclusion(), List.of(module));
+                register(library.inclusion(), List.of(module), library.typeDef());
             } catch (IOException | IllegalArgumentException e) {
                 throw new IllegalArgumentException(relative + ": " + e.getMessage(), e);
             }

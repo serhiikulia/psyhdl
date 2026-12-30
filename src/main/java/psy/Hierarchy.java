@@ -10,12 +10,14 @@ final class Hierarchy {
     private final Imports imports;
     private final Map<String,SettingContext> settings = new HashMap<>();
 
+    Types.Type type(DeclContext decl) { return imports.types((ComponentContext) decl.getParent()).resolve(decl); }
+
     SettingContext setting(String name) { return settings.get(name); }
     private final List<Scoped<ComponentContext>> instances = new ArrayList<>();
 
     Hierarchy(FileContext file, java.nio.file.Path directory) {
         imports = new Imports(directory);
-        var modules = imports.register(file.inclusion(), file.component());
+        var modules = imports.register(file.inclusion(), file.component(), file.typeDef());
         String root = file.root == null ? file.component().getLast().identifier().getText() : file.root.getText();
         var entry = modules.get(root);
         if (entry == null) throw error(file, "Unknown module " + root);

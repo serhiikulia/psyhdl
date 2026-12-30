@@ -89,7 +89,9 @@ final class Studio {
             for (var child : module.children) {
                 if (child instanceof DeclContext d)
                     entry(out, d, d.kind.getText(), d.identifier().getText(),
-                        d.value() != null ? d.value().getText() : d.distribution() != null ? d.distribution().getText() : "");
+                        d.value() != null ? d.value().getText() : d.distribution() != null ? d.distribution().getText()
+                            : d.duration() != null ? d.duration().getText() : "",
+                        d.annotation() == null ? "" : annotation(d.annotation()));
                 if (child instanceof InstanceContext i)
                     entry(out, i, "instance", i.name.getText(), i.type.getText(),
                             i.setting().stream().map(SettingContext::getText)
@@ -105,6 +107,11 @@ final class Studio {
             }
         }
         return out.toString();
+    }
+
+    private static String annotation(AnnotationContext a) {
+        String type = a.baseType() != null ? a.baseType().getText() : a.identifier().getText();
+        return type + (a.modeName == null ? "" : " " + a.modeName.getText());
     }
 
     private static void entry(StringBuilder out, ParserRuleContext rule, String... fields) {

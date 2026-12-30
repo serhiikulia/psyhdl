@@ -42,7 +42,25 @@ final class CGenerator {
     }
 
     private void propagate() {
-        m.bindings().forEach((to, from) -> line("            v[" + to + "] = v[" + from + "];"));
+        m.bindings().forEach((to, from) -> {
+            line("            v[" + to + "] = v[" + from + "];");
+            bound(to, "tick");
+        });
+    }
+
+    private void bound(int slot, String tick) {
+        var range = m.ranges().get(slot);
+        if (range == null) return;
+        String x = "v[" + slot + "]";
+        String lo = literal(range.min()), hi = literal(range.max());
+        if (range.clamp()) {
+            line("            if (" + x + " < " + lo + ") " + x + " = " + lo + ";");
+            line("            if (" + x + " > " + hi + ") " + x + " = " + hi + ";");
+        } else {
+            line("            if (" + x + " < " + lo + " || " + x + " > " + hi
+                    + ") { fprintf(stderr, \"Out of range: " + m.names().get(slot)
+                    + " at run %lld tick %lld\\n\", run, " + tick + "); return 1; }");
+        }
     }
 
     private void trigger(Model.Trigger trigger) {
@@ -104,7 +122,9 @@ final class CGenerator {
         line("        memcpy(v, initial, sizeof v);");
         exp.samples().forEach((i, dist) -> {
             line("        v[" + i + "] = " + literal(dist.mean()) + " + " + literal(dist.sigma()) + " * gaussian(&rng);");
-            check("v[" + i + "]", i, m.dynamicWeights().contains(i));
+            check("v[" + i + "]", i, false);
+            bound(i, "tick");
+            if (m.dynamicWeights().contains(i)) check("v[" + i + "]", i, true);
         });
         line("        memcpy(prev, v, sizeof v);");
         line("        for (;; ++tick) {");
@@ -121,6 +141,7 @@ final class CGenerator {
                         + "] += " + expr(action.delta(), "prev") + ";");
                 check("v[" + i + "]", i, false);
             }
+            m.actions().stream().map(Model.Update::slot).distinct().forEach(i -> bound(i, "tick"));
             for (int i : m.dynamicWeights()) check("v[" + i + "]", i, true);
             propagate();
         }
@@ -132,10 +153,14 @@ final class CGenerator {
         line("            putchar('\\n');");
         line("            if (tick == " + m.ticks() + ") break;");
         line("            memcpy(prev, v, sizeof v);");
-        m.retention().forEach((i, factor) -> line("            v[" + i + "] *= " + literal(factor) + ";"));
+        m.retention().forEach((i, factor) -> {
+            line("            v[" + i + "] *= " + literal(factor) + ";");
+            bound(i, "tick + 1");
+        });
         m.rates().forEach((i, rate) -> {
             line("            v[" + i + "] += " + literal(m.step().doubleValue()) + " * " + expr(rate, "prev") + ";");
             check("v[" + i + "]", i, false);
+            bound(i, "tick + 1");
         });
         line("        }\n    }\n    return fflush(stdout) || ferror(stdout);\n}");
         return code.toString();

@@ -1,0 +1,25 @@
+type Activation = real [0..1];
+type Valence = real [-1..1];
+
+module Response {
+    input signal threat: Activation clamp;
+    parameter recovery: time = 2s;
+    parameter reaction_time: time = 500ms;
+    state fear: Activation clamp = 0;
+    state mood: Valence strict = 0;
+    memory association: real [0..1] clamp = 0.8;
+
+    continuous {
+        d(fear)/dt = threat / reaction_time - fear / recovery;
+        d(mood)/dt = (-fear - mood) / recovery;
+    }
+    when fear crosses above 0.7 { emit alert; }
+    after recovery { emit checkpoint; }
+    on alert { association += 0.4; }
+}
+
+experiment Pulse {
+    at 1s threat = 1.2;
+    at 4s threat = 0;
+    run 10s step 100ms;
+}

@@ -165,9 +165,11 @@ function select(item){
         field('kind','Тип',item.kind,['input','state','parameter','memory','instance']);
         field('signal','Ім’я',item.args[0]);
         field('value','Значення або тип модуля',item.args[1]);
-        field('settings','Параметри (напр. sensitivity = 0.95;)',item.args[2]||'');
+        field('annotation','Тип і межі (real [0..1] clamp)',item.kind==='instance'?'':item.args[2]);
+        field('settings','Параметри (напр. sensitivity = 0.95;)',item.kind==='instance'?item.args[2]:'');
         $('kind').onchange=()=>{
             $('value').parentNode.hidden=$('kind').value==='input';
+            $('annotation').parentNode.hidden=$('kind').value==='instance';
             $('settings').parentNode.hidden=$('kind').value!=='instance';
         };
         $('kind').onchange();
@@ -207,7 +209,8 @@ $('apply').onclick=()=>{
     else if(selected.kind==='event') patch(val('rule'));
     else{
         const kind=val('kind'), name=val('signal'), value=val('value');
-        patch(kind==='input'?'input signal '+name+';':kind==='instance'?value+' '+name+(val('settings')?' { '+val('settings')+' }':';'):kind+' '+name+' = '+value+';');
+        const typed=name+(val('annotation')?': '+val('annotation'):'');
+        patch(kind==='input'?'input signal '+typed+';':kind==='instance'?value+' '+name+(val('settings')?' { '+val('settings')+' }':';'):kind+' '+typed+' = '+value+';');
     }
 };
 $('remove').onclick=()=>patch('');

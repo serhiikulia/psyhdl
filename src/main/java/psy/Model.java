@@ -8,7 +8,7 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
              Map<Integer, Map<Integer, Double>> changes, BigDecimal step, int ticks,
              List<String> events, List<Trigger> triggers, List<Update> actions,
              Map<Integer,Integer> bindings, Map<Integer,Double> retention,
-             Set<Integer> dynamicWeights, Experiment experiment) {
+             Set<Integer> dynamicWeights, Map<Integer,Types.Range> ranges, Experiment experiment) {
     record Experiment(long seed, int repeats, Map<Integer,Normal> samples) {}
     record Normal(double mean, double sigma) {}
     record Outcome(String event, double upperPercent) {}
@@ -43,8 +43,13 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
     record Update(String event, int slot, Expr delta) {}
 
 
-    private void propagate(double[] values) {
-        bindings.forEach((target, source) -> values[target] = values[source]);
+    private double bounded(int i, double value, int tick) {
+        var range = ranges.get(i);
+        return range == null ? value : range.apply(value, names.get(i), tick);
+    }
+
+    private void propagate(double[] values, int tick) {
+        bindings.forEach((target, source) -> values[target] = bounded(target, values[source], tick));
     }
 
     void simulate(PrintStream out) {
@@ -63,6 +68,7 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
             int slot = entry.getKey();
             var dist = entry.getValue();
             double sample = dist.mean() + dist.sigma() * random.nextGaussian();
+            sample = bounded(slot, sample, 0);
             if (!Double.isFinite(sample) || (dynamicWeights.contains(slot) && sample < 0))
                 throw new IllegalArgumentException("Invalid sample for " + names.get(slot) + " in run " + run);
             current[slot] = sample;
@@ -73,7 +79,7 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
             for (var change : changes.getOrDefault(tick, Map.of()).entrySet())
                 current[change.getKey()] = change.getValue();
 
-            propagate(current);
+            propagate(current, tick);
 
             // After the buffer swap, next still holds the previous tick.
             fired.clear();
@@ -88,10 +94,14 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
                     if (!Double.isFinite(current[i]))
                         throw new IllegalArgumentException("Non-finite " + names.get(i) + " at tick " + tick);
                 }
+                for (var action : actions) {
+                    int i = action.slot();
+                    if (fired.contains(action.event())) current[i] = bounded(i, current[i], tick);
+                }
                 for (int i : dynamicWeights)
                     if (current[i] < 0)
                         throw new IllegalArgumentException("Negative weight " + names.get(i) + " at tick " + tick);
-                propagate(current);
+                propagate(current, tick);
             }
 
             if (experiment.repeats() > 1) out.print(run + ",");
@@ -103,11 +113,14 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
 
             // All derivatives read the same snapshot.
             System.arraycopy(current, 0, next, 0, current.length);
-            for (var memory : retention.entrySet())
-                next[memory.getKey()] *= memory.getValue();
+            for (var memory : retention.entrySet()) {
+                int i = memory.getKey();
+                next[i] = bounded(i, current[i] * memory.getValue(), tick+1);
+            }
             for (var rate : rates.entrySet()) {
                 int i = rate.getKey();
                 next[i] += step.doubleValue() * rate.getValue().eval(current);
+                next[i] = bounded(i, next[i], tick+1);
                 if (!Double.isFinite(next[i]))
                     throw new IllegalArgumentException("Non-finite " + names.get(i) + " at tick " + (tick+1));
             }

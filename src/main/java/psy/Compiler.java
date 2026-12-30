@@ -8,6 +8,7 @@ import psy.PsyParser.*;
 
 final class Compiler {
     private final Map<String,Integer> slots = new LinkedHashMap<>();
+    private final Map<String,DurationContext> times = new HashMap<>();
     private final Set<String> inputs = new HashSet<>();
     private final Set<String> pending = new LinkedHashSet<>();
 
@@ -39,12 +40,12 @@ final class Compiler {
         return parser;
     }
 
-    private static void require(boolean ok, ParserRuleContext ctx, String message) {
+    static void require(boolean ok, ParserRuleContext ctx, String message) {
         if (!ok) throw new IllegalArgumentException(ctx.start.getLine() + ":" +
                 (ctx.start.getCharPositionInLine()+1) + " " + message);
     }
 
-    private static double number(ParserRuleContext ctx) {
+    static double number(ParserRuleContext ctx) {
         double x = Double.parseDouble(ctx.getText());
         require(Double.isFinite(x), ctx, "Number out of range");
         return x;
@@ -59,6 +60,7 @@ final class Compiler {
         var declarations = hierarchy.collect(ComponentContext::decl);
         var memories = new HashSet<Integer>();
         var dynamicWeights = new LinkedHashSet<Integer>();
+        var ranges = new LinkedHashMap<Integer,Types.Range>();
         double[] initial = new double[declarations.size()];
         for (var item : declarations) {
             var decl = item.node();
@@ -70,7 +72,22 @@ final class Compiler {
             var setting = hierarchy.setting(name);
             var value = setting == null ? decl.value() : setting.value();
             var dist = setting == null ? decl.distribution() : setting.distribution();
+            var type = hierarchy.type(decl);
+            var duration = setting == null ? decl.duration() : setting.duration();
+            require(type.time() == (decl.duration() != null), decl, "Expected time with s/ms only for time parameters");
+            require(type.time() == (duration != null), setting == null ? decl : setting, "Unit mismatch for " + name);
+            if (duration != null) {
+                times.put(name, duration);
+                initial[i] = seconds(duration).doubleValue();
+                require(Double.isFinite(initial[i]), duration, "Invalid time");
+            }
             if (value != null) initial[i] = number(value);
+            if (type.min() != null) {
+                var mode = decl.annotation().modeName;
+                var range = new Types.Range(type.min(), type.max(), mode != null && mode.getText().equals("clamp"));
+                ranges.put(i, range);
+                if (value != null) initial[i] = range.apply(initial[i], name, 0);
+            }
             if (dist != null) {
                 double sigma = number(dist.value(1));
                 require(sigma >= 0, dist, "Negative standard deviation");
@@ -117,7 +134,7 @@ final class Compiler {
             } else {
                 String name = prefix + link.parameter.getText();
                 Integer slot = slots.get(name);
-                require(slot != null && !inputs.contains(name) && !states.contains(name), link, "Expected parameter or memory for weight " + name);
+                require(slot != null && !inputs.contains(name) && !states.contains(name) && !times.containsKey(name), link, "Expected parameter or memory for weight " + name);
                 weight = initial[slot];
                 if (memories.contains(slot) || samples.containsKey(slot)) {
                     require(weight >= 0, link, "Negative initial weight " + name);
@@ -147,7 +164,15 @@ final class Compiler {
             int t = tick(change.duration(), step);
             require(t <= ticks, change, "Change after end");
             var row = changes.computeIfAbsent(t, k -> new HashMap<>());
-            require(row.put(slots.get(name), number(change.value())) == null, change, "Duplicate input change");
+            int slot = slots.get(name);
+            double input = number(change.value());
+            if (ranges.containsKey(slot)) input = ranges.get(slot).apply(input, name, t);
+            require(row.put(slot, input) == null, change, "Duplicate input change");
+        }
+        for (String name : inputs) {
+            int i = slots.get(name);
+            if (ranges.containsKey(i) && !bindings.containsKey(i) && !changes.getOrDefault(0, Map.of()).containsKey(i))
+                initial[i] = ranges.get(i).apply(0, name, 0);
         }
         var events = new LinkedHashSet<String>();
         var triggers = new ArrayList<Model.Trigger>();
@@ -166,8 +191,8 @@ final class Compiler {
                 require(total.compareTo(BigDecimal.valueOf(100)) == 0, t, "Probabilities must sum to 100%");
             }
             for (var outcome : outcomes) events.add(outcome.event());
-            if (t.duration() != null) {
-                int at = tick(t.duration(), step);
+            if (t.interval() != null) {
+                int at = tick(interval(t.interval(), prefix), step);
                 require(at <= ticks, t, "Event after end");
                 triggers.add(new Model.Timer(outcomes, at));
             } else {
@@ -196,12 +221,12 @@ final class Compiler {
             Integer slot = slots.get(name);
             require(slot != null && memories.contains(slot), rule, "Expected memory " + name);
             require(!retention.containsKey(slot), rule, "Duplicate decay for " + name);
-            double halfLife = seconds(rule.duration()).doubleValue();
+            double halfLife = seconds(interval(rule.interval(), item.prefix())).doubleValue();
             require(halfLife > 0 && Double.isFinite(halfLife), rule, "Invalid half-life");
             retention.put(slot, Math.pow(0.5, step.doubleValue() / halfLife));
         }
         return new Model(List.copyOf(slots.keySet()), initial, rates, changes, step, ticks,
-                List.copyOf(events), triggers, actions, resolve(bindings, file), retention, dynamicWeights,
+                List.copyOf(events), triggers, actions, resolve(bindings, file), retention, dynamicWeights, ranges,
                 new Model.Experiment(seed, repeats, samples));
     }
 
@@ -216,7 +241,7 @@ final class Compiler {
         throw new IllegalArgumentException(token.getLine() + ": Expected an integer up to " + max);
     }
 
-    // Collapse input chains to their ultimate driver, independent of declaration order.
+    // Apply intermediate input bounds in driver-first order.
     private static Map<Integer,Integer> resolve(Map<Integer,Integer> bindings, FileContext file) {
         var resolved = new LinkedHashMap<Integer,Integer>();
         for (int target : bindings.keySet()) {
@@ -226,10 +251,16 @@ final class Compiler {
                 require(chain.add(source), file, "Cyclic input bindings");
                 source = bindings.get(source);
             }
-            int driver = resolved.getOrDefault(source, source);
-            for (int slot : chain) resolved.put(slot, driver);
+            for (int slot : chain.reversed()) resolved.put(slot, bindings.get(slot));
         }
         return resolved;
+    }
+
+    private DurationContext interval(IntervalContext ctx, String prefix) {
+        if (ctx.duration() != null) return ctx.duration();
+        String name = prefix + ctx.path().getText();
+        require(times.containsKey(name), ctx, "Expected time parameter " + name);
+        return times.get(name);
     }
 
     private static BigDecimal seconds(DurationContext ctx) {
