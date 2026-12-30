@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="uk">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PsyHDL · @FILE@</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10161e;color:#e1eaf3;font:14px system-ui;color-scheme:dark}
+header,nav,footer,.group,label{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header,nav,footer{padding:15px 22px;border-bottom:1px solid #303c49}
+header{background:#18212d}strong{font-size:19px;color:#66e4cb}small,footer,summary{color:#9aafc4}
+button,select,input{font:inherit;accent-color:#5bdfc3}
+button,select{border:1px solid #38485b;background:#202c3c;border-radius:6px;padding:6px 10px;cursor:pointer}
+button:hover,select:hover{border-color:#65dfc3}
+main{display:grid;grid-template-columns:230px minmax(0,1fr)}
+aside{padding:16px;border-right:1px solid #303c49;overflow:auto}
+summary{cursor:pointer;padding:8px 0}details{margin-left:9px}
+label{flex-wrap:nowrap;gap:6px;padding:4px 0;cursor:pointer}
+aside label:hover{background:#243143}
+#cursor{margin-left:auto;font:15px monospace;color:#ffd384}
+#runs{display:none;color:#68e1cc}#compare{color:#ffb377}
+canvas{display:block;width:100%;cursor:crosshair;touch-action:pan-y}
+#window{width:95%;margin:14px 2.5%}
+footer{border-top:1px solid #303c49;font-size:13px}
+@media(max-width:700px){main{display:block}aside{max-height:160px;border-bottom:1px solid #303c49}nav,header{padding:10px}#cursor{margin-left:0}}
+</style>
+<header><strong>∿ PsyHDL</strong> / <b>@FILE@</b><small id="info"></small></header>
+<nav>
+<div class="group" id="runs"><label>Запуск <select id="primary"></select></label>
+<label id="compare">Порівняти <select id="secondary"><option value="">Без порівняння</option></select></label></div>
+<div class="group"><button id="play">▶ Пуск</button><button id="minus" aria-label="Зменшити">−</button><button id="plus" aria-label="Збільшити">+</button>
+<button id="reset">Весь час</button></div>
+<output id="cursor"></output>
+</nav>
+<main>
+<aside><div class="group"><b>Сигнали</b><button id="all">Усі</button><button id="none">Жодного</button></div>
+<div id="tree"></div></aside>
+<section><canvas id="plot" tabindex="0" aria-label="Часові діаграми"></canvas>
+<input type="range" id="window" min="0" aria-label="Початок інтервалу"></section>
+</main>
+<footer>Клацніть, щоб закріпити або звільнити курсор. Клавіші ← → пересувають його на один крок. Ромб позначає подію.</footer>
+<script type="text/plain" id="data"><!--CSV--></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const lines = $('data').textContent.trim().split(/\r?\n/);
+const header = lines.shift().split(',');
+const multi = header[0] === 'run_id';
+const names = header.slice(multi ? 2 : 1);
+const series = new Map();
+for (const line of lines) {
+    const row = line.split(',').map(Number);
+    const id = multi ? row.shift() : 1;
+    if (!series.has(id)) series.set(id, []);
+    series.get(id).push(row);
+}
+const first = series.get(1), last = first.length - 1;
+let start = 0, span = last, cursor = 0, pinned = false;
+const canvas = $('plot'), ctx = canvas.getContext('2d');
+const fmt = n => Number(n.toPrecision(5)).toString();
+$('info').textContent = first[last][0] + ' с · ' + first.length + ' відліків · ' + names.length + ' сигналів';
+if (multi) {
+    $('runs').style.display = 'flex';
+    for (const id of series.keys()) {
+        for (const key of ['primary','secondary']) $(key).add(new Option('#' + id, id));
+    }
+}
+const groups = new Map([['', $('tree')]]);
+const checks = names.map(name => {
+    const parts = name.split('.'), leaf = parts.pop();
+    let path = '';
+    for (const part of parts) {
+        const parent = groups.get(path);
+        path += '.' + part;
+        if (!groups.has(path)) {
+            const node = document.createElement('details');
+            node.open = true;
+            const title = document.createElement('summary');
+            title.textContent = part;
+            node.append(title);
+            parent.append(node);
+            groups.set(path,node);
+        }
+    }
+    const label = document.createElement('label'), box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = true;
+    box.onchange = draw;
+    label.append(box, leaf);
+    groups.get(path).append(label);
+    return box;
+});
+const left = 154, height = 94;
+function width() { return Math.max(1, canvas.clientWidth - left - 24); }
+function draw() {
+    const active = names.map((_,i)=>i).filter(i=>checks[i].checked);
+    const h = 44 + height * Math.max(1,active.length);
+    const w = canvas.clientWidth, scale = window.devicePixelRatio || 1;
+    canvas.width = w * scale;
+    canvas.height = h * scale;
+    canvas.style.height = h + 'px';
+    ctx.scale(scale,scale);
+    ctx.font = '12px monospace';
+    const end = start + span;
+    const x = i => left + width() * (i-start) / (span || 1);
+    const rows = [series.get(+$('primary').value || 1)];
+    if ($('secondary').value) rows.push(series.get(+$('secondary').value));
+    $('cursor').textContent = (pinned ? '◆ ' : '') + 't = ' + first[cursor][0] + ' с';
+    $('window').max = last - span;
+    $('window').value = start;
+    $('window').disabled = span === last;
+    $('plus').disabled = span <= 1;
+    $('minus').disabled = span === last;
+    const ticks = Math.min(span,Math.max(1,Math.floor(width()/82)));
+    for (let j=0;j<=ticks;j++) {
+        const i = start + Math.round(j * span / (ticks || 1));
+        ctx.fillStyle = '#293642';
+        ctx.fillRect(x(i),32,1,h);
+        ctx.fillStyle = '#9aafc4';
+        ctx.textAlign = j === ticks ? 'right' : 'center';
+        ctx.fillText(fmt(first[i][0])+'s',x(i),21);
+    }
+    ctx.textAlign = 'left';
+    if (!active.length) ctx.fillText('Виберіть сигнали',14,70);
+    active.forEach((i,k)=>{
+        const y = 36 + k*height, event = names[i].startsWith('event.');
+        ctx.fillStyle = '#293642';
+        ctx.fillRect(0,y,w,1);
+        ctx.fillStyle = '#dfe9f3';
+        ctx.fillText(names[i],12,y+23,left-24);
+        let lo=0, hi=event ? 1 : 0;
+        for (const run of rows) for (let j=start;j<=end;j++) {
+            lo=Math.min(lo,run[j][i+1]);
+            hi=Math.max(hi,run[j][i+1]);
+        }
+        if (lo===hi) hi=1;
+        const py = v => y+76-59*(v-lo)/(hi-lo);
+        ctx.fillStyle='#435468';
+        ctx.fillRect(left,py(0),width(),1);
+        rows.forEach((run,r)=>{
+            ctx.fillStyle = ctx.strokeStyle = r ? '#ffb377' : '#66e4cb';
+            ctx.fillText(fmt(run[cursor][i+1]),12,y+46+r*18,left-24);
+            ctx.lineWidth=2;
+            ctx.setLineDash(r ? [5,4] : []);
+            ctx.beginPath();
+            for (let j=start;j<=end;j++) {
+                const v=run[j][i+1];
+                if (event) {
+                    if (v) ctx.fillText('◆',x(j)-4,y+36+r*23);
+                } else ctx.lineTo(x(j),py(v));
+            }
+            ctx.stroke();
+            ctx.setLineDash([]);
+            if (!event) {
+                ctx.beginPath();
+                ctx.arc(x(cursor),py(run[cursor][i+1]),3,0,2*Math.PI);
+                ctx.fill();
+            }
+        });
+    });
+    ctx.fillStyle='#ffd384';
+    ctx.fillRect(x(cursor),30,1,h);
+}
+function zoom(size) {
+    span = Math.min(last, Math.max(1,size));
+    start = Math.max(0,Math.min(last-span,cursor-Math.floor(span/2)));
+    draw();
+}
+$('plus').onclick=()=>zoom(Math.floor(span/2));
+$('minus').onclick=()=>zoom(span*2);
+$('reset').onclick=()=>zoom(last);
+$('window').oninput=e=>{
+    start=+e.target.value;
+    cursor=Math.max(start,Math.min(start+span,cursor));
+    draw();
+};
+for (const key of ['primary','secondary']) $(key).onchange=draw;
+for (const key of ['all','none']) $(key).onclick=()=>{
+    checks.forEach(c=>c.checked=key==='all');
+    draw();
+};
+let timer = null;
+function pause() {
+    clearInterval(timer);
+    timer = null;
+    $('play').textContent = '▶ Пуск';
+}
+$('play').disabled = !last;
+$('play').onclick = () => {
+    if (timer !== null) return pause();
+    pinned = true;
+    if (cursor === start+span) cursor = start;
+    $('play').textContent = 'Ⅱ Пауза';
+    const stride = Math.max(1,Math.ceil(span/400));
+    timer = setInterval(()=>{
+        cursor = Math.min(cursor+stride,start+span);
+        if (cursor === start+span) pause();
+        draw();
+    },40);
+};
+function point(e) {
+    const fraction=Math.min(1,Math.max(0,(e.offsetX-left)/width()));
+    cursor=start+Math.round(span*fraction);
+    draw();
+}
+canvas.onpointermove=e=>{if (!pinned) point(e)};
+canvas.onclick=e=>{pause();pinned=!pinned;point(e)};
+canvas.onkeydown=e=>{
+    if (!['ArrowLeft','ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    pause();
+    pinned=true;
+    cursor=Math.max(0,Math.min(last,cursor+(e.key==='ArrowRight'?1:-1)));
+    start=Math.max(cursor-span,Math.min(start,cursor));
+    draw();
+};
+window.addEventListener('resize',draw);
+draw();
+</script>
+</html>
