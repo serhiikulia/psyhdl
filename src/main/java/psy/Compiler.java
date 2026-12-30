@@ -48,13 +48,47 @@ final class Compiler {
             if (decl.kind.getText().equals("state")) pending.add(name);
             if (decl.kind.getText().equals("input")) inputs.add(name);
         }
+        var states = Set.copyOf(pending);
         var rates = new LinkedHashMap<Integer,Model.Expr>();
         for (var eq : file.equation()) {
             String name = eq.ID().getText();
             require(pending.remove(name), eq, "Expected state without a previous equation: " + name);
             rates.put(slots.get(name), expression(eq.expr()));
         }
-        require(pending.isEmpty(), file, "Missing equation for " + pending);
+        var incoming = new LinkedHashMap<Integer, List<Model.Expr>>();
+        for (var link : file.connection()) {
+            String source = link.source.getText();
+            String target = link.target.getText();
+            require(slots.containsKey(source), link, "Unknown source " + source);
+            int from = slots.get(source);
+            Integer to = slots.get(target);
+            require(states.contains(target),
+                    link, "Expected state target " + target);
+            pending.remove(target);
+            double weight;
+            if (link.parameter == null) {
+                weight = number(link.value());
+            } else {
+                String name = link.parameter.getText();
+                Integer slot = slots.get(name);
+                require(slot != null && !inputs.contains(name) && !states.contains(name), link, "Expected weight parameter " + name);
+                weight = initial[slot];
+            }
+            require(weight >= 0, link, "Weight must be non-negative");
+            double gain = link.arrow.getText().equals("->") ? weight : -weight;
+            incoming.computeIfAbsent(to, k -> new ArrayList<>()).add(v -> gain * v[from]);
+        }
+        // Lower links to derivatives so the simulator uses one shared snapshot.
+        require(!states.isEmpty(), file, "Expected at least one state");
+        incoming.forEach((slot, terms) -> {
+            Model.Expr base = rates.getOrDefault(slot, v -> 0);
+            rates.put(slot, values -> {
+                double sum = base.eval(values);
+                for (var term : terms) sum += term.eval(values);
+                return sum;
+            });
+        });
+        require(pending.isEmpty(), file, "Expected equation or incoming link for each state " + pending);
         BigDecimal step = seconds(file.duration(1));
         require(step.doubleValue() > 0 && Double.isFinite(step.doubleValue()), file.duration(1), "Invalid step");
         int ticks = tick(file.duration(0), step);

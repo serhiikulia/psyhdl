@@ -84,4 +84,35 @@ class SimulationTest {
     void invalidEvents(String rules) {
         assertThrows(IllegalArgumentException.class, () -> events(rules));
     }
+
+    private String linked(String body) {
+        return run("""
+            module Test {
+                input signal u;
+                parameter gain = 2;
+                state x = 1;
+                state y = 0;
+                %s
+            }
+            experiment Pulse { at 0s u = 1; run 1s step 500ms; }
+            """.formatted(body));
+    }
+
+    @Test void feedbackMatchesEquations() {
+        assertEquals(linked("continuous { d(x)/dt = u * gain - y; d(y)/dt = x; }"),
+                linked("u -> x weight gain; y -| x weight 1; x -> y weight 1;"));
+    }
+
+    @Test void linksAddToExplicitDerivative() {
+        assertEquals(linked("continuous { d(x)/dt = -x + u; d(y)/dt = x; }"),
+                linked("continuous { d(x)/dt = -x; } u -> x weight 1; x -> y weight 1;"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"u -> x weight -1;", "z -> x weight 1;", "x -> u weight 1;",
+            "x -> gain weight 1;", "x -> y weight x;", "x -> y weight missing;"})
+    void invalidLink(String link) {
+        assertThrows(IllegalArgumentException.class,
+                () -> linked("x -> y weight 1; x -| x weight 1; " + link));
+    }
 }

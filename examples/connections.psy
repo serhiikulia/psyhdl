@@ -1,0 +1,23 @@
+module Feedback {
+    input signal threat;
+    input signal safety;
+    parameter sensitivity = 0.8;
+    state fear = 0;
+    state vigilance = 0;
+
+    threat -> fear weight sensitivity;
+    safety -| fear weight 0.4;
+    fear -| fear weight 1;
+    fear -> vigilance weight 0.5;
+    vigilance -| vigilance weight 0.5;
+    vigilance -> fear weight 0.25;
+
+    when fear crosses above 0.6 { emit alert; }
+}
+experiment Pulse {
+    at 1s threat = 1;
+    at 3s safety = 1;
+    at 5s threat = 0;
+    at 5s safety = 0;
+    run 15s step 100ms;
+}

@@ -1,6 +1,7 @@
 grammar Psy;
-file: 'module' ID '{' decl+ 'continuous' '{' equation+ '}' trigger* handler* '}'
+file: 'module' ID '{' decl+ ('continuous' '{' equation+ '}')? connection* trigger* handler* '}'
       'experiment' ID '{' change* 'run' duration 'step' duration ';' '}' EOF;
+connection: source=ID arrow=('->'|'-|') target=ID 'weight' (value | parameter=ID) ';';
 trigger: ('when' ID 'crosses' direction=('above'|'below') value | 'after' duration)
          '{' 'emit' eventName=ID ';' '}';
 handler: 'on' ID '{' action+ '}';
