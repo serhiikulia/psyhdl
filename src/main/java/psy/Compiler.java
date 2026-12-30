@@ -15,6 +15,10 @@ final class Compiler {
     }
 
     static FileContext parse(CharStream source) {
+        return parser(source).file();
+    }
+
+    static PsyParser parser(CharStream source) {
         var errors = new BaseErrorListener() {
             @Override public void syntaxError(Recognizer<?,?> r, Object token, int line,
                     int col, String msg, RecognitionException ex) {
@@ -27,7 +31,7 @@ final class Compiler {
         var parser = new PsyParser(new CommonTokenStream(lexer));
         parser.removeErrorListeners();
         parser.addErrorListener(errors);
-        return parser.file();
+        return parser;
     }
 
     private static void require(boolean ok, ParserRuleContext ctx, String message) {

@@ -14,7 +14,7 @@ class CGeneratorTest {
     @TempDir Path dir;
 
     @ParameterizedTest
-    @ValueSource(strings = {"behavior", "conditioning", "connections", "events", "fear", "feedback", "person"})
+    @ValueSource(strings = {"behavior", "conditioning", "connections", "events", "fear", "feedback", "person", "library"})
     void nativeMatchesJava(String example) throws Exception {
         var model = Compiler.compile(CharStreams.fromPath(Path.of("examples", example + ".psy")));
         String cc = System.getenv().getOrDefault("CC", "cc");

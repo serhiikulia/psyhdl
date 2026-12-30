@@ -1,0 +1,11 @@
+// Illustrative activation with stimulus-dependent saturation and recovery.
+module Fear {
+    input signal threat;
+    input signal safety;
+    parameter sensitivity = 0.8;
+    state level = 0;
+    continuous {
+        d(level)/dt = sensitivity * threat * (1 - level) - (0.4 + safety) * level;
+    }
+    when level crosses above 0.5 { emit alert; }
+}

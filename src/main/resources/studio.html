@@ -31,7 +31,7 @@ iframe{padding:0;height:76vh} [hidden]{display:none!important}
 <input type="file" id="file" accept=".psy" hidden><button id="save">Зберегти</button>
 <span id="name"></span><button id="run">▶ Симуляція</button></header>
 <nav>Модуль <select id="modules" aria-label="Модуль"></select>
-<button id="add">＋ Компонент</button><button id="connect">↗ Зв’язок</button>
+<button id="library">Бібліотека</button><button id="add">＋ Компонент</button><button id="connect">↗ Зв’язок</button>
 <button id="trigger">◇ Подія</button><button id="layout">Вирівняти</button><button id="undo">↶ Скасувати</button></nav>
 <main><div id="board"><svg id="diagram" aria-label="Схема"></svg></div>
 <aside><h3 id="caption"></h3><div id="fields"></div>
@@ -98,11 +98,15 @@ function load(name,text){
     mark();
     refresh();
 }
+const imports=new Set();
+const catalog='@LIBRARY@'.split(',');
 function decode(data){
+    imports.clear();
     const list=[];
     for(const row of data.trimEnd().split('\n')){
         const [a,b,c,...args]=row.split('\t');
-        if(a==='module') list.push({name:b,decl:+c,link:+args[0],trigger:+args[1],items:[]});
+        if(a==='import')imports.add(b);
+        else if(a==='module') list.push({name:b,decl:+c,link:+args[0],trigger:+args[1],items:[]});
         else list.at(-1).items.push({start:+a,end:+b,kind:c,args});
     }
     return list;
@@ -110,7 +114,7 @@ function decode(data){
 async function refresh(){
     clearTimeout(timer);
     const id=++serial, text=code.value;
-    for(const key of ['add','trigger','connect','modules','layout']) $(key).disabled=true;
+    for(const key of ['library','add','trigger','connect','modules','layout']) $(key).disabled=true;
     parsed=null;
     try{
         const data=await post('graph',text);
@@ -121,7 +125,7 @@ async function refresh(){
         $('modules').replaceChildren(...modules.map((m,i)=>new Option(m.name,i)));
         $('modules').value=index;
         current=modules[index];
-        for(const key of ['add','trigger','connect','modules','layout']) $(key).disabled=false;
+        for(const key of ['library','add','trigger','connect','modules','layout']) $(key).disabled=false;
         select(null);
         status('Схему оновлено');
     }catch(err){
@@ -137,7 +141,18 @@ function select(item){
     $('apply').hidden=!item;
     $('caption').textContent=!item?'Властивості':item.kind==='link'?'Зв’язок':'Компонент';
     if(!item) $('fields').textContent='Виберіть вузол або стрілку. Перетягуйте вузли для зміни розташування.';
-    else if(item.kind==='link'){
+    else if(item.kind==='library'){
+        field('type','Стандартний модуль',catalog[0],catalog);
+        field('signal','Ім’я екземпляра','');
+        $('type').onchange=()=>{
+            const type=$('type').value.split('.').pop();
+            const base=type[0].toLowerCase()+type.slice(1);
+            let name=base, i=2;
+            while(current.items.some(item=>item.args[0]===name))name=base+i++;
+            $('signal').value=name;
+        };
+        $('type').onchange();
+    }else if(item.kind==='link'){
         const [from,to,op,weight]=item.args;
         field('from','Джерело',from);
         field('op','Вплив',op,['->','-|']);
@@ -166,20 +181,25 @@ function field(id,title,value='',options){
     label.append(input);
     $('fields').append(label);
 }
-function patch(text){
+function patch(text, prefix=''){
     if(parsed!==code.value || !selected)return status('Перевірте синтаксис коду',true);
     if(selected.start===undefined && !text.trim())return;
     const at=selected.start??(selected.kind==='link'?current.link:selected.kind==='event'?current.trigger:current.decl);
     const chars=[...parsed];
     historyStack.push(parsed);
     chars.splice(at,(selected.end??at)-at,(selected.start===undefined?'\n    ':'')+text);
-    code.value=chars.join('');
+    code.value=prefix+chars.join('');
     mark();
     refresh();
 }
 $('apply').onclick=()=>{
     const val=id=>$(id).value.trim();
-    if(selected.kind==='link') patch(val('from')+' '+val('op')+' '+val('to')+(val('weight')?' weight '+val('weight'):'')+';');
+    if(selected.kind==='library'){
+        const path=val('type'), type=path.split('.').pop(), name=val('signal');
+        if(modules.some(m=>m.name===type))return status('Локальний модуль уже має назву '+type,true);
+        if(!/^[a-zA-Z_][a-zA-Z_0-9]*$/.test(name))return status('Некоректне ім’я',true);
+        patch(type+' '+name+';',imports.has(path)?'':'import '+path+';\n');
+    }else if(selected.kind==='link') patch(val('from')+' '+val('op')+' '+val('to')+(val('weight')?' weight '+val('weight'):'')+';');
     else if(selected.kind==='event') patch(val('rule'));
     else{
         const kind=val('kind'), name=val('signal'), value=val('value');
@@ -188,6 +208,7 @@ $('apply').onclick=()=>{
 };
 $('remove').onclick=()=>patch('');
 $('undo').onclick=()=>{if(historyStack.length){code.value=historyStack.pop();mark();refresh()}};
+$('library').onclick=()=>select({kind:'library',args:[]});
 $('add').onclick=()=>select({kind:'state',args:['','0']});
 $('trigger').onclick=()=>select({kind:'event',args:[]});
 $('connect').onclick=()=>select({kind:'link',args:['','','->','']});

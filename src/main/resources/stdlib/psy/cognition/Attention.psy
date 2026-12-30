@@ -1,0 +1,8 @@
+module Attention {
+    input signal stimulus;
+    input signal distraction;
+    state focus = 0;
+    continuous {
+        d(focus)/dt = 2 * stimulus * (1 - focus) - (0.5 + distraction) * focus;
+    }
+}

@@ -1,0 +1,30 @@
+import psy.emotions.Fear;
+import psy.emotions.Anger;
+import psy.cognition.Attention;
+import psy.memory.Association;
+import psy.regulation.Inhibition;
+
+agent Person {
+    input signal obstacle;
+    Fear fear;
+    Anger anger;
+    Attention attention;
+    Association association;
+    Inhibition self_control;
+
+    obstacle -> fear.threat;
+    obstacle -> anger.frustration;
+    fear.level -> attention.stimulus;
+    anger.level -> self_control.demand;
+    self_control.control -> anger.control;
+    attention.focus -> association.cue;
+    fear.level -> association.reinforcement;
+}
+
+experiment Response for Person {
+    at 1s obstacle = 1;
+    at 4s obstacle = 0;
+    at 5s obstacle = 1;
+    at 8s obstacle = 0;
+    run 15s step 100ms;
+}

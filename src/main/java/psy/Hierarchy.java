@@ -11,6 +11,14 @@ final class Hierarchy {
     private final List<Scoped<ComponentContext>> instances = new ArrayList<>();
 
     Hierarchy(FileContext file) {
+        for (var inclusion : file.inclusion()) {
+            String path = inclusion.qualified().getText();
+            if (!StandardLibrary.paths.contains(path))
+                throw error(inclusion, "Unknown library module " + path);
+            var imported = StandardLibrary.load(path);
+            if (modules.putIfAbsent(imported.identifier().getText(), imported) != null)
+                throw error(inclusion, "Duplicate import " + path);
+        }
         for (var module : file.component()) {
             String type = module.identifier().getText();
             if (modules.put(type, module) != null) throw error(module, "Duplicate module " + type);

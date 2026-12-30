@@ -1,0 +1,12 @@
+module Association {
+    input signal cue;
+    input signal reinforcement;
+    parameter learning = 0.4;
+    memory strength = 0;
+    state response = 0;
+    cue -> response weight strength;
+    response -| response weight 1;
+    when reinforcement crosses above 0.5 { emit learn; }
+    on learn { strength += learning * cue * (1 - strength); }
+    decay strength half_life 30s;
+}

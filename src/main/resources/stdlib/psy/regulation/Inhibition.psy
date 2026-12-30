@@ -1,0 +1,6 @@
+module Inhibition {
+    input signal demand;
+    parameter tau = 1.5;
+    state control = 0;
+    continuous { d(control)/dt = (demand - control) / tau; }
+}

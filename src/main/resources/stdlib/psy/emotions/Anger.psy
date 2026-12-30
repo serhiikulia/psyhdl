@@ -1,0 +1,9 @@
+module Anger {
+    input signal frustration;
+    input signal control;
+    state level = 0;
+    continuous {
+        d(level)/dt = frustration * (1 - level) - (0.3 + control) * level;
+    }
+    when level crosses above 0.6 { emit escalation; }
+}

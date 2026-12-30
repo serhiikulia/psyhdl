@@ -23,7 +23,8 @@ final class Studio {
                     reply(exchange, 403, "text/plain", "Invalid host");
                 } else if (path.equals("/") && exchange.getRequestMethod().equals("GET")) {
                     try (var in = Studio.class.getResourceAsStream("/studio.html")) {
-                        reply(exchange, 200, "text/html", new String(in.readAllBytes(), UTF_8));
+                        reply(exchange, 200, "text/html", new String(in.readAllBytes(), UTF_8)
+                                .replace("@LIBRARY@", String.join(",", StandardLibrary.paths)));
                     }
                 } else if (!exchange.getRequestMethod().equals("POST") ||
                         !url.equals(headers.getFirst("Origin")) || !"1".equals(headers.getFirst("X-Psy"))) {
@@ -68,6 +69,8 @@ final class Studio {
     static String graph(String text) {
         var file = Compiler.parse(CharStreams.fromString(text));
         var out = new StringBuilder();
+        for (var inclusion : file.inclusion())
+            out.append("import\t").append(inclusion.qualified().getText()).append('\n');
         for (var module : file.component()) {
             int declarations = 0, links = 0, triggers = 0;
             for (var child : module.children) {
