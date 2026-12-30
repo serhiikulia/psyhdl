@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH='' cd "$(dirname "$0")" && pwd)
+if [ -x /usr/lib/jvm/java-25/bin/javac ]; then
+    export JAVA_HOME=/usr/lib/jvm/java-25
+fi
+"$root/gradlew" -p "$root" -q installDist >&2
+exec "$root/build/install/psyhdl/bin/psyhdl" "$@"

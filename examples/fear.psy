@@ -1,0 +1,16 @@
+// Ілюстративна модель реакції на короткий стимул
+module Fear {
+    input signal threat;
+    state fear = 0;
+    parameter sensitivity = 0.8;
+    parameter decay = 0.4;
+
+    continuous {
+        d(fear)/dt = sensitivity * threat * (1 - fear) - decay * fear;
+    }
+}
+experiment Pulse {
+    at 1s threat = 1;
+    at 5s threat = 0;
+    run 15s step 100ms;
+}

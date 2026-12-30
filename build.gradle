@@ -1,0 +1,16 @@
+plugins {
+    id 'application'
+    id 'antlr'
+}
+
+repositories { mavenCentral() }
+java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+dependencies {
+    antlr 'org.antlr:antlr4:4.13.2'
+    implementation 'org.antlr:antlr4-runtime:4.13.2'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.12.2'
+}
+generateGrammarSource { arguments += ['-package', 'psy', '-no-listener'] }
+application { mainClass = 'psy.Main' }
+test { useJUnitPlatform() }

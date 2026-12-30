@@ -1,0 +1,14 @@
+module Feedback {
+    input signal stimulus;
+    state anxiety = 0;
+    state vigilance = 0;
+    continuous {
+        d(anxiety)/dt = stimulus + 0.6 * vigilance - anxiety;
+        d(vigilance)/dt = (anxiety - vigilance) / 2;
+    }
+}
+experiment Pulse {
+    at 0s stimulus = 0.5;
+    at 3s stimulus = 0;
+    run 20s step 50ms;
+}
