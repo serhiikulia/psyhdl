@@ -1,0 +1,62 @@
+(* PsyHDL 1.0   •   ISO-style EBNF. Entry rules: file, library.
+   Terminals in quotes. Comma concatenates. [] optional, {} repeated.
+   Lexical tokens identifier and number are indivisible. *)
+file = { inclusion }, { typeDef }, component, { component }, experiment ;
+library = { inclusion }, { typeDef }, component ;
+inclusion = "import", identifier, ".", part, { ".", part }, ";" ;
+part = identifier | "memory" ;
+typeDef = "type", identifier, "=", baseType, ";" ;
+baseType = "time" | "real", [ "[", value, "..", value, "]" ] ;
+annotation = ":", (baseType | identifier), [ "clamp" | "strict" ] ;
+component = ("module" | "agent" | "environment"), identifier, "{",
+    member, { member }, [ "continuous", "{", equation, { equation }, "}" ],
+    { connection }, { trigger }, { handler }, { fading }, "}" ;
+member = declaration | instance | machine ;
+declaration = (("state" | "memory"), identifier, [ annotation ], "=", value
+    | "parameter", identifier, [ annotation ], "=", initializer
+    | "input", "signal", identifier, [ annotation ]), ";" ;
+initializer = value | duration | "normal", "(", value, ",", value, ")" ;
+instance = identifier, identifier, (";" | "{", setting, { setting }, "}", [ ";" ]) ;
+setting = identifier, "=", initializer, ";" ;
+machine = "machine", identifier, "{", "initial", identifier, ";",
+    mode, { mode }, { transition }, "}" ;
+mode = "state", identifier, ";" ;
+transition = "transition", identifier, "->", identifier,
+    ("when", condition | "after", interval), ";" ;
+equation = "d", "(", identifier, ")", "/", "dt", "=", expr, ";" ;
+connection = path, ("->" | "-|"), path, [ "weight", (value | path) ],
+    [ "delay", interval ], [ "pulse", interval ], ";" ;
+trigger = ("when", path, "crosses", ("above" | "below"), value | "after", interval),
+    "{", (emission | "choose", "{", branch, { branch }, "}"), "}" ;
+emission = "emit", identifier, [ "after", interval ], ";" ;
+branch = number, "%", ":", emission ;
+handler = "on", path, "{", action, { action }, "}" ;
+action = (path, "+=", expr | "emit", identifier, "after", interval), ";" ;
+fading = "decay", path, "half_life", interval, ";" ;
+experiment = "experiment", identifier, [ "for", identifier ], "{",
+    [ "seed", number, ";" ], [ "repeat", number, ";" ],
+    { "at", duration, path, "=", value, ";" }, { assertion },
+    "run", duration, "step", duration, ";", { assertion }, "}" ;
+assertion = "assert", ("always", predicate | eventual
+    | "on", path, "{", eventual, "}"
+    | "probability", predicate, comparison, number, ";") ;
+eventual = "eventually", "within", interval, predicate ;
+predicate = "{", condition, ";", "}" ;
+condition = conjunction, { "||", conjunction } ;
+conjunction = test, { "&&", test } ;
+test = "!", test | "(", condition, ")" | "fired", "(", path, ")" | expr, comparison, expr ;
+comparison = "<" | ">" | "<=" | ">=" | "==" | "!=" ;
+expr = term, { ("+" | "-"), term } ;
+term = factor, { ("*" | "/"), factor } ;
+factor = "-", factor | "(", expr, ")" | number | duration | path ;
+path = identifier, { ".", identifier } ;
+interval = duration | path ;
+duration = number, ("s" | "ms") ;
+value = [ "-" ], number ;
+number = digit, { digit }, [ ".", digit, { digit } ] ;
+digit = ? ASCII 0..9 ? ;
+identifier = ? ASCII [a-zA-Z_][a-zA-Z_0-9]* excluding reserved words ? ;
+(* Skip space, tab, CR, LF and // through the end of a line.
+   Reserved words are all word terminals except these contextual words:
+   decay agent import real type time strict clamp delay pulse environment
+   assert always eventually within probability fired machine initial transition. *)
