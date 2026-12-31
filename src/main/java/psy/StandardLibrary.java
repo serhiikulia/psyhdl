@@ -15,6 +15,7 @@ final class StandardLibrary {
         "psy.personality.Motivation",
         "psy.personality.MBTI",
         "psy.personality.DISC",
+        "psy.regulation.Defenses",
         "psy.regulation.Inhibition"
     );
 

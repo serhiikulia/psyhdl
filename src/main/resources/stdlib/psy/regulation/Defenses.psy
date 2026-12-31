@@ -1,0 +1,33 @@
+// Hypothetical coping dynamics. All five gains default to zero.
+module Defenses {
+    input signal distress: real [0..1] strict;
+    input signal anger: real [0..1] strict;
+    input signal guilt: real [0..1] strict;
+
+    parameter denial: real [0..1] = 0;
+    parameter projection: real [0..1] = 0;
+    parameter rationalization: real [0..1] = 0;
+    parameter avoidance: real [0..1] = 0;
+    parameter displacement: real [0..1] = 0;
+
+    state acknowledged: real [0..1] clamp = 0;
+    state attributed_anger: real [0..1] clamp = 0;
+    state situational_explanation: real [0..1] clamp = 0;
+    state contact: real [0..1] clamp = 1;
+    state tension: real [0..1] clamp = 0;
+    state direct: real [0..1] clamp = 0;
+    state redirected: real [0..1] clamp = 0;
+
+    continuous {
+        d(acknowledged)/dt = distress * (1 - denial) - acknowledged;
+        d(attributed_anger)/dt = projection * anger - attributed_anger;
+        d(situational_explanation)/dt = rationalization * guilt - situational_explanation;
+        d(contact)/dt = 1 - avoidance * distress - contact;
+        d(tension)/dt = acknowledged * contact * (1 - situational_explanation)
+                        + attributed_anger * (1 - acknowledged * contact) - tension;
+        d(direct)/dt = contact * (anger + attributed_anger * (1 - anger))
+                       * (1 - displacement) - direct;
+        d(redirected)/dt = contact * (anger + attributed_anger * (1 - anger))
+                           * displacement - redirected;
+    }
+}

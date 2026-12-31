@@ -1,0 +1,75 @@
+import psy.cognition.Beliefs;
+import psy.regulation.Defenses;
+
+// Independent pairs of observers for each alternative response.
+agent Observer {
+    input signal hostility;
+    state trust: real [0..1] clamp = 0.85;
+    continuous {
+        d(trust)/dt = 0.04 * (0.85 - trust) - 0.25 * hostility * trust;
+    }
+}
+
+environment Alternatives {
+    Beliefs appraisal { ignored_bias = 2; mistake_bias = 2; }
+    Defenses baseline;
+    Observer baseline_partner;
+    Observer baseline_bystander;
+    Defenses denial { denial = 1; }
+    Observer denial_partner;
+    Observer denial_bystander;
+    Defenses projection { projection = 1; }
+    Observer projection_partner;
+    Observer projection_bystander;
+    Defenses rationalization { rationalization = 1; }
+    Observer rationalization_partner;
+    Observer rationalization_bystander;
+    Defenses avoidance { avoidance = 1; }
+    Observer avoidance_partner;
+    Observer avoidance_bystander;
+    Defenses displacement { displacement = 1; }
+    Observer displacement_partner;
+    Observer displacement_bystander;
+
+    appraisal.distress -> baseline.distress;
+    appraisal.anger -> baseline.anger;
+    appraisal.guilt -> baseline.guilt;
+    baseline.direct -> baseline_partner.hostility;
+    baseline.redirected -> baseline_bystander.hostility;
+
+    appraisal.distress -> denial.distress;
+    appraisal.anger -> denial.anger;
+    appraisal.guilt -> denial.guilt;
+    denial.direct -> denial_partner.hostility;
+    denial.redirected -> denial_bystander.hostility;
+
+    appraisal.distress -> projection.distress;
+    appraisal.anger -> projection.anger;
+    appraisal.guilt -> projection.guilt;
+    projection.direct -> projection_partner.hostility;
+    projection.redirected -> projection_bystander.hostility;
+
+    appraisal.distress -> rationalization.distress;
+    appraisal.anger -> rationalization.anger;
+    appraisal.guilt -> rationalization.guilt;
+    rationalization.direct -> rationalization_partner.hostility;
+    rationalization.redirected -> rationalization_bystander.hostility;
+
+    appraisal.distress -> avoidance.distress;
+    appraisal.anger -> avoidance.anger;
+    appraisal.guilt -> avoidance.guilt;
+    avoidance.direct -> avoidance_partner.hostility;
+    avoidance.redirected -> avoidance_bystander.hostility;
+
+    appraisal.distress -> displacement.distress;
+    appraisal.anger -> displacement.anger;
+    appraisal.guilt -> displacement.guilt;
+    displacement.direct -> displacement_partner.hostility;
+    displacement.redirected -> displacement_bystander.hostility;
+}
+
+experiment UnansweredMessage for Alternatives {
+    at 1s appraisal.silence = 1;
+    at 9s appraisal.silence = 0;
+    run 24s step 100ms;
+}
