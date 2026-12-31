@@ -1,0 +1,21 @@
+// Two independent sensitivities. Values are illustrative.
+agent Attachment {
+    input signal separation: real [0..1] strict;
+    input signal distance: real [0..1] strict;
+    input signal request: real [0..1] strict;
+    input signal support: real [0..1] strict;
+    parameter anxiety: real [0..1] = 0.2;
+    parameter avoidance: real [0..1] = 0.2;
+    state alarm: real [0..1] clamp = 0;
+    state pressure: real [0..1] clamp = 0;
+    state warmth: real [0..1] clamp = 0;
+
+    continuous {
+        d(alarm)/dt = anxiety * (separation + distance) - alarm - support;
+        d(pressure)/dt = avoidance * request - pressure;
+        d(warmth)/dt = (1 - avoidance) * request - warmth;
+    }
+    when alarm crosses above 0.35 { emit seek; }
+    when pressure crosses above 0.35 { emit withdraw; }
+    when warmth crosses above 0.35 { emit reassure; }
+}

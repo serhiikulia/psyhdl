@@ -19,7 +19,7 @@ test {
     inputs.property('nativeCompiler', System.getenv('CC') ?: 'cc')
 }
 
-version = '1.0.0'
+version = '1.1.0-rc.1'
 // ANTLR generates sources at build time. Ship only its runtime with the application.
 configurations.runtimeClasspath.exclude group: 'org.antlr', module: 'antlr4'
 jar { manifest { attributes('Implementation-Version': project.version) } }
@@ -35,49 +35,31 @@ distributions {
     }
 }
 
-tasks.register('stageRelease') {
-    dependsOn 'installDist', 'distZip', 'distTar'
+def sourceBundle = tasks.register('sourceBundle', Zip) {
+    archiveFileName = "psyhdl-${project.version}-source-and-docs.zip"
+    destinationDirectory = layout.buildDirectory.dir('bundles')
+    from('.') {
+        include 'LICENSE', 'README.md', 'RELEASE_NOTES.md', 'docs/**', 'examples/**',
+            'src/**', 'editors/vscode/**', 'build.gradle', 'settings.gradle', 'gradlew',
+            'gradlew.bat', 'psy', 'gradle/**'
+        exclude '**/node_modules/**', '**/*.vsix'
+        filesMatching(['gradlew', 'psy']) { permissions { unix('755') } }
+    }
+}
+
+tasks.register('stageRelease', Sync) {
+    def dir = layout.buildDirectory.dir('release')
+    into dir
+    from tasks.named('distZip'), tasks.named('distTar'), sourceBundle
+    // The editor package has its own version.
+    def vsix = layout.buildDirectory.file('psyhdl-1.0.0.vsix')
+    from vsix
+    doFirst {
+        if (!vsix.get().asFile.isFile()) throw new GradleException('Package the VSIX first (see README).')
+    }
     doLast {
-        def duplicatePolicy = DuplicatesStrategy.EXCLUDE
-        def dir = layout.buildDirectory.dir('release').get().asFile
-        delete dir
-        mkdir dir
-        copy {
-            duplicatesStrategy = duplicatePolicy
-            from layout.buildDirectory.dir('distributions')
-            into dir
-        }
-        copy {
-            from('LICENSE')
-            from('docs/ANTLR-LICENSE.txt')
-            from('README.md')
-            from('RELEASE_NOTES.md')
-            from('docs/PsyHDL.ebnf') { into 'docs' }
-            from('docs') { include '*.png', 'ANTLR-LICENSE.txt'; into 'docs' }
-            from('docs/en') { into 'docs/en' }
-            from('docs/uk') { into 'docs/uk'; exclude 'RELEASE-CHECKLIST.md' }
-            from('examples') { into 'examples' }
-            from('src') { into 'src' }
-            from('editors/vscode') { into 'editors/vscode' }
-            from('.') { include 'build.gradle', 'settings.gradle', 'gradlew', 'gradlew.bat', 'psy' }
-            from('gradle') { into 'gradle' }
-            into dir.toPath().resolve('psyhdl-1.0.0-source-and-docs').toFile()
-        }
-        def sourceDir = dir.toPath().resolve('psyhdl-1.0.0-source-and-docs').toFile()
-        new File(sourceDir, 'gradlew').setExecutable(true)
-        new File(sourceDir, 'psy').setExecutable(true)
-        def zipProcess = new ProcessBuilder('zip', '-q', '-r', '-X',
-            new File(dir, 'psyhdl-1.0.0-source-and-docs.zip').absolutePath, '.')
-            .directory(sourceDir).inheritIO().start()
-        if (zipProcess.waitFor() != 0) throw new GradleException('Could not create the source and docs ZIP archive')
-        delete sourceDir
-        copy {
-            duplicatesStrategy = duplicatePolicy
-            from('build/psyhdl-1.0.0.vsix')
-            into dir
-        }
-        def manifest = new File(dir, 'SHA256SUMS')
-        manifest.text = dir.listFiles().findAll { it.isFile() && it.name != manifest.name }
+        def manifest = new File(dir.get().asFile, 'SHA256SUMS')
+        manifest.text = dir.get().asFile.listFiles().findAll { it.isFile() && it.name != manifest.name }
             .sort { it.name }.collect { file ->
                 def digest = java.security.MessageDigest.getInstance('SHA-256').digest(file.bytes)
                 digest.encodeHex().toString() + '  ' + file.name

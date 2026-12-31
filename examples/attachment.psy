@@ -1,0 +1,45 @@
+import psy.personality.Attachment;
+
+// Same separation, different partners. Each pair is isolated.
+environment Couples {
+    input signal absence;
+    Attachment anxious { anxiety = 0.9; avoidance = 0.2; }
+    Attachment dismissive { anxiety = 0.2; avoidance = 0.9; }
+    Attachment anxious_peer { anxiety = 0.9; avoidance = 0.2; }
+    Attachment secure { anxiety = 0.2; avoidance = 0.2; }
+    Attachment fearful { anxiety = 0.9; avoidance = 0.9; }
+    Attachment fearful_peer { anxiety = 0.9; avoidance = 0.9; }
+
+    absence -> anxious.separation;
+    absence -> dismissive.separation;
+    anxious.seek -> dismissive.request delay 2s pulse 1s;
+    anxious.withdraw -> dismissive.distance delay 2s pulse 1s;
+    anxious.reassure -> dismissive.support delay 2s pulse 1s;
+    dismissive.seek -> anxious.request delay 2s pulse 1s;
+    dismissive.withdraw -> anxious.distance delay 2s pulse 1s;
+    dismissive.reassure -> anxious.support delay 2s pulse 1s;
+
+    absence -> anxious_peer.separation;
+    absence -> secure.separation;
+    anxious_peer.seek -> secure.request delay 2s pulse 1s;
+    anxious_peer.withdraw -> secure.distance delay 2s pulse 1s;
+    anxious_peer.reassure -> secure.support delay 2s pulse 1s;
+    secure.seek -> anxious_peer.request delay 2s pulse 1s;
+    secure.withdraw -> anxious_peer.distance delay 2s pulse 1s;
+    secure.reassure -> anxious_peer.support delay 2s pulse 1s;
+
+    absence -> fearful.separation;
+    absence -> fearful_peer.separation;
+    fearful.seek -> fearful_peer.request delay 2s pulse 1s;
+    fearful.withdraw -> fearful_peer.distance delay 2s pulse 1s;
+    fearful.reassure -> fearful_peer.support delay 2s pulse 1s;
+    fearful_peer.seek -> fearful.request delay 2s pulse 1s;
+    fearful_peer.withdraw -> fearful.distance delay 2s pulse 1s;
+    fearful_peer.reassure -> fearful.support delay 2s pulse 1s;
+}
+
+experiment Reunion for Couples {
+    at 1s absence = 1;
+    at 2s absence = 0;
+    run 22s step 100ms;
+}

@@ -1,4 +1,4 @@
-# PsyHDL 1.0
+# PsyHDL 1.1.0-rc.1
 
 **PsyHDL** — предметно-орієнтована мова для створення й симуляції моделей психічних процесів.
 
@@ -38,6 +38,7 @@ gcc -std=c23 -O2 -ffp-contract=off build/c/emotional_state.c -lm -o build/c/emot
 
 | Example | Demonstrates |
 |---|---|
+| [`examples/attachment.psy`](examples/attachment.psy) | Attachment and reciprocal feedback · [Прив’язаність](docs/uk/personality.md#привязаність) |
 | [`examples/defenses.psy`](examples/defenses.psy) | Five hypothetical defenses, tension and trust · [Захисні механізми](docs/uk/personality.md#захисні-механізми) |
 | [`examples/beliefs.psy`](examples/beliefs.psy) | Interpretation, evidence and emotional learning · [Переконання](docs/uk/personality.md#переконання) |
 | [`examples/motivation.psy`](examples/motivation.psy) | Five competing needs and autonomous decisions · [Мотивація](docs/uk/personality.md#мотивація) |
@@ -58,6 +59,10 @@ All coefficient values in bundled psychological examples are illustrative and un
 Run the full suite with `CC=gcc ./gradlew clean test` or `CC=clang ./gradlew clean test`. Native parity tests compile each included example, then compare its Java and C traces. GitHub Actions runs both GCC 14 and Clang 18 on Linux.
 
 The extension in `editors/vscode` provides .psy syntax highlighting, bracket pairing and snippets. Install the packaged VSIX from the release or run `code --install-extension psyhdl-1.0.0.vsix`. It does not run models.
+
+## Release packaging
+
+After any clean build, run `npx @vscode/vsce package --out ../../build/psyhdl-1.0.0.vsix` from `editors/vscode` with the root build directory present. Run `./gradlew stageRelease` from the repository root with JDK 25. The archives, independently versioned extension and SHA256SUMS appear in `build/release`.
 
 ## License
 

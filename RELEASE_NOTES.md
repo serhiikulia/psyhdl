@@ -1,20 +1,14 @@
-# PsyHDL 1.0.0
+# PsyHDL 1.1.0-rc.1
 
-PsyHDL 1.0.0 is the first stable release of the domain-specific language and its command-line tools.
+This release candidate adds seven standard library components and seven examples using the existing PsyHDL 1.0 syntax.
 
-## Included
+- Explore MBTI and DISC response parameters in personality.psy.
+- Compare repeated disputes with and without voluntary contact in personality_conflict.psy and motivated_dialogue.psy.
+- Explore competing needs in motivation.psy, feedback in beliefs.psy and observer trust in defenses.psy.
+- Compare three isolated pairs after a brief separation in attachment.psy.
 
-- A Java-based compiler and simulator for continuous state, signals, memory, events, finite state machines, multi-agent environments, and probabilistic experiments.
-- Standalone C23 code generation and trace parity checks.
-- CLI commands for checking, running, testing, compiling, viewing, and opening Studio.
-- English and Ukrainian language specification, reference, tutorial, and formal EBNF grammar.
-- A VS Code extension with syntax highlighting, bracket pairing, and snippets.
-- Apache-2.0 license for PsyHDL. ANTLR 4.13.2 retains its separate license.
+Extract the runtime ZIP or TAR, use JDK 25 and run `bin/psyhdl view examples/attachment.psy` from the extracted folder. On Windows use `bin/psyhdl.bat`. The source ZIP includes the Gradle wrapper. The unchanged VS Code extension retains version 1.0.0.
 
-## Requirements
+The examples use illustrative coefficients and simplified assumptions. They have not been validated for assessing people or predicting relationships.
 
-Runnable binary distributions require JDK 25. Building from source uses the included Gradle Wrapper. Compiling generated C requires a C23-capable compiler.
-
-The bundled psychological coefficients and examples are illustrative and have not been empirically validated. A passing assertion describes a model trace under its equations, inputs, and time step.
-
-See the [README](README.md) and the [English](docs/en/specification.md) or [Ukrainian](docs/uk/specification.md) specification for details.
+[Ukrainian model guide](https://github.com/serhiikulia/psyhdl/blob/main/docs/uk/personality.md) · [Apache-2.0](https://github.com/serhiikulia/psyhdl/blob/main/LICENSE)
