@@ -20,6 +20,10 @@
 
 Приклади ілюструють гіпотези й не призначені для психологічної діагностики. The examples illustrate modeling hypotheses and are not validated for clinical assessment.
 
+## Continue development
+
+[Перенесення на інший ПК та контекст розробки](docs/HANDOFF.md) · [Codex instructions](AGENTS.md)
+
 ## Requirements
 
 User distribution requires JDK 25. Source builds use the checked Gradle Wrapper. Native C23 tests also need a C23 compiler such as GCC or Clang.

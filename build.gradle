@@ -39,7 +39,7 @@ def sourceBundle = tasks.register('sourceBundle', Zip) {
     archiveFileName = "psyhdl-${project.version}-source-and-docs.zip"
     destinationDirectory = layout.buildDirectory.dir('bundles')
     from('.') {
-        include 'LICENSE', 'README.md', 'RELEASE_NOTES.md', 'docs/**', 'examples/**',
+        include 'LICENSE', 'README.md', 'AGENTS.md', '.github/workflows/ci.yml', 'RELEASE_NOTES.md', 'docs/**', 'examples/**',
             'src/**', 'editors/vscode/**', 'build.gradle', 'settings.gradle', 'gradlew',
             'gradlew.bat', 'psy', 'gradle/**'
         exclude '**/node_modules/**', '**/*.vsix'
