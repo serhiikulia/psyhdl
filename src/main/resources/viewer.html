@@ -31,6 +31,12 @@ footer{border-top:1px solid #303c49;font-size:13px}
 <button id="reset">Весь час</button></div>
 <output id="cursor"></output>
 </nav>
+<div id="network" hidden>
+<nav><label>Мережа · основний запуск <select id="metric"></select></label>
+<small>0 · синій → 1 · жовтий</small><output id="nodeValue"></output></nav>
+<svg id="map" viewBox="0 0 760 440" style="width:100%;max-height:48vh" aria-label="Соціальна мережа"></svg>
+</div>
+<script type="application/json" id="topology">@GRAPH@</script>
 <main>
 <aside><div class="group"><b>Сигнали</b><button id="all">Усі</button><button id="none">Жодного</button></div>
 <div id="tree"></div></aside>
@@ -64,6 +70,45 @@ if (multi) {
         for (const key of ['primary','secondary']) $(key).add(new Option('#' + id, id));
     }
 }
+const graph = JSON.parse($('topology').textContent);
+const dots = [];
+let columns = [], focusNode = 0;
+if (graph) {
+    $('network').hidden = false;
+    const prefix = graph.group+'0.';
+    for (const name of names.filter(n=>n.startsWith(prefix))) {
+        const field = name.slice(prefix.length);
+        $('metric').add(new Option(field,field));
+    }
+    $('metric').value = graph.signal;
+    function updateColumns() {
+        columns = dots.map((_,i)=>names.indexOf(graph.group+i+'.'+$('metric').value)+1);
+    }
+    function shape(tag,attrs) {
+        const n = document.createElementNS('http://www.w3.org/2000/svg',tag);
+        for (const [k,v] of Object.entries(attrs)) n.setAttribute(k,v);
+        $('map').append(n);
+        return n;
+    }
+    const points = Array.from({length:graph.size},(_,i)=>{
+        const angle = 2*Math.PI*i/graph.size;
+        if(graph.size<=36) return [380+316*Math.cos(angle),220+188*Math.sin(angle)];
+        const cols = Math.ceil(Math.sqrt(graph.size*1.7));
+        return [30+700*(i%cols)/(cols-1),25+390*Math.floor(i/cols)/(Math.ceil(graph.size/cols)-1)];
+    });
+    for (const [a,b] of graph.edges) {
+        const [x1,y1]=points[a], [x2,y2]=points[b];
+        shape('line',{x1,y1,x2,y2,stroke:'#829db6',opacity:Math.min(0.5,3*graph.size/graph.edges.length)});
+    }
+    points.forEach(([x,y],i)=>{
+        const dot=shape('circle',{cx:x,cy:y,r:graph.size<=36?14:8});
+        dot.onpointerenter=dot.onclick=()=>{focusNode=i;draw()};
+        dots.push(dot);
+        if(graph.size<=36) shape('text',{x,y:y+4,'text-anchor':'middle','pointer-events':'none',fill:'#08121c','font-size':12}).textContent=i;
+    });
+    updateColumns();
+    $('metric').onchange=()=>{updateColumns();draw()};
+}
 const groups = new Map([['', $('tree')]]);
 const checks = names.map(name => {
     const parts = name.split('.'), leaf = parts.pop();
@@ -83,7 +128,7 @@ const checks = names.map(name => {
     }
     const label = document.createElement('label'), box = document.createElement('input');
     box.type = 'checkbox';
-    box.checked = true;
+    box.checked = !graph || name.startsWith(graph.group+"0.");
     box.onchange = draw;
     label.append(box, leaf);
     groups.get(path).append(label);
@@ -103,6 +148,15 @@ function draw() {
     const end = start + span;
     const x = i => left + width() * (i-start) / (span || 1);
     const rows = [series.get(+$('primary').value || 1)];
+    if (graph) {
+        const row=rows[0][cursor];
+        dots.forEach((dot,i)=>{
+            const t=Math.min(1,Math.max(0,row[columns[i]]));
+            dot.setAttribute('fill','rgb('+(70+185*t)+','+(155+60*t)+','+(240-145*t)+')');
+            dot.setAttribute('stroke',i===focusNode?'white':'none');
+        });
+        $('nodeValue').textContent=graph.group+focusNode+' · '+fmt(row[columns[focusNode]]);
+    }
     if ($('secondary').value) rows.push(series.get(+$('secondary').value));
     $('cursor').textContent = (pinned ? '◆ ' : '') + 't = ' + first[cursor][0] + ' с';
     $('window').max = last - span;

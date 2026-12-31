@@ -9,7 +9,7 @@ record Model(List<String> names, double[] initial, Map<Integer, Expr> rates,
              List<String> events, List<Trigger> triggers, List<Update> actions,
              List<Schedule> schedules, List<Delay> delays, List<Pulse> pulses, Map<Integer,Integer> bindings, Map<Integer,Double> retention,
              Set<Integer> dynamicWeights, Map<Integer,Types.Range> ranges, Experiment experiment, List<Hypothesis> checks,
-             List<Machine> machines) {
+             List<Machine> machines, SocialGraph graph) {
     record Transition(int from, int to, Condition guard, int delay) {}
     record Machine(int initialSlot, List<Transition> transitions) {
         int select(int active, int elapsed, double[] values) {

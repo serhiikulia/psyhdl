@@ -1,6 +1,11 @@
 grammar Psy;
-file: inclusion* typeDef* component+ 'experiment' identifier ('for' root=identifier)? '{'
+file: inclusion* typeDef* (component+ social? | social) 'experiment' identifier ('for' root=identifier)? '{'
       ('seed' seedValue=NUM ';')? ('repeat' repetitions=NUM ';')? change* assertion* 'run' duration 'step' duration ';' assertion* '}' EOF;
+social: 'population' group=identifier '[' size=NUM ']' 'of' member=identifier ';'
+        'network' name=identifier '{' ('input' 'signal' shared+=identifier ';')*
+        'connect' target=identifier 'randomly' 'probability' chance=NUM ';'
+        ('spread' source=identifier '->' destination=identifier ';')?
+        'relationship' '{' setting+ '}' '}';
 assertion: 'assert' (kind='always' predicate
                   | kind='eventually' 'within' interval predicate
                   | kind='on' path '{' 'eventually' 'within' interval predicate '}'
@@ -50,7 +55,7 @@ expr: '-' expr
 change: 'at' duration path '=' value ';';
 interval: duration | path;
 duration: NUM unit=('s'|'ms');
-identifier: ID | 'decay' | 'agent' | 'import' | 'real' | 'type' | 'time' | 'strict' | 'clamp' | 'delay' | 'pulse' | 'environment' | 'assert' | 'always' | 'eventually' | 'within' | 'probability' | 'fired' | 'machine' | 'initial' | 'transition';
+identifier: ID | 'population' | 'network' | 'connect' | 'of' | 'randomly' | 'relationship' | 'spread' | 'decay' | 'agent' | 'import' | 'real' | 'type' | 'time' | 'strict' | 'clamp' | 'delay' | 'pulse' | 'environment' | 'assert' | 'always' | 'eventually' | 'within' | 'probability' | 'fired' | 'machine' | 'initial' | 'transition';
 ID: [a-zA-Z_][a-zA-Z_0-9]*;
 NUM: [0-9]+ ('.' [0-9]+)?;
 COMMENT: '//' ~[\r\n]* -> skip;

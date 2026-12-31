@@ -1,0 +1,25 @@
+// A short stimulus reaches one person. Neighbor influence adds to the rate of change.
+agent Person {
+    input signal stimulus;
+    state level: real [0..1] clamp = 0;
+    continuous {
+        d(level)/dt = stimulus - level;
+    }
+}
+
+population Team[20] of Person;
+network Workplace {
+    connect Team randomly probability 0.3;
+    relationship {
+        trust = 0.8;
+        influence = 0.9;
+        affinity = 0.9;
+    }
+}
+
+experiment Diffusion for Workplace {
+    seed 42;
+    at 1s Team0.stimulus = 1;
+    at 5s Team0.stimulus = 0;
+    run 20s step 100ms;
+}

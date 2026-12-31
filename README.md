@@ -34,6 +34,10 @@ gcc -std=c23 -O2 -ffp-contract=off build/c/emotional_state.c -lm -o build/c/emot
 ./build/c/emotional_state
 ```
 
+## Population networks (main branch)
+
+Run `./psy studio examples/war.psy` for a civilian community during wartime or `./psy view examples/social/network.psy` for a minimal example. In the simulation results, select a signal and press Play to follow its values across the network. [Мережі й цивільна взаємодопомога](docs/uk/social.md#мережі).
+
 ## Social simulation
 
 [Сім соціальних сценаріїв](docs/uk/social.md) in `examples/social/` cover family feedback, emotional contagion, conflicting information, reputation, informal leadership, group formation and isolation. Run `./psy view examples/social/family.psy` from source. These examples use the current main branch.

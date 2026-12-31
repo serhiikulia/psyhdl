@@ -1,7 +1,12 @@
 (* PsyHDL 1.0   •   ISO-style EBNF. Entry rules: file, library.
    Terminals in quotes. Comma concatenates. [] optional, {} repeated.
    Lexical tokens identifier and number are indivisible. *)
-file = { inclusion }, { typeDef }, component, { component }, experiment ;
+file = { inclusion }, { typeDef }, (component, { component }, [ social ] | social), experiment ;
+social = "population", identifier, "[", number, "]", "of", identifier, ";",
+         "network", identifier, "{", { "input", "signal", identifier, ";" },
+         "connect", identifier, "randomly", "probability", number, ";",
+         [ "spread", identifier, "->", identifier, ";" ],
+         "relationship", "{", setting, { setting }, "}", "}" ;
 library = { inclusion }, { typeDef }, component ;
 inclusion = "import", identifier, ".", part, { ".", part }, ";" ;
 part = identifier | "memory" ;

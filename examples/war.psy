@@ -1,0 +1,51 @@
+// Civilian households during war. Times and coefficients are illustrative.
+// Change only the outage amplitude to compare the same community with working communications.
+agent Household {
+    input signal alert;
+    input signal outage;
+    input signal disruption;
+    parameter exposure = normal(0.65, 0.12);
+    state stress: real [0..1] clamp = 0;
+    state capacity: real [0..1] clamp = 0.85;
+    state offered: real [0..1] clamp = 0;
+    state nearby: real [0..1] clamp = 0;
+    state received: real [0..1] clamp = 0;
+    state unmet: real [0..1] clamp = 0;
+
+    continuous {
+        d(stress)/dt = exposure * alert + 0.35 * unmet - (0.5 + received) * stress;
+        d(capacity)/dt = 0.25 * (1 - capacity) - (0.3 * stress + disruption) * capacity;
+        d(offered)/dt = capacity * (1 - stress) - offered;
+        d(nearby)/dt = -nearby;
+        d(received)/dt = nearby * (1 - outage) - received;
+        d(unmet)/dt = disruption + 0.25 * alert - (0.3 + received) * unmet;
+    }
+}
+
+population Home[20] of Household;
+network Community {
+    input signal alert;
+    input signal outage;
+    connect Home randomly probability 0.25;
+    spread offered -> nearby;
+    relationship {
+        trust = 0.9;
+        influence = 0.85;
+        affinity = 0.95;
+    }
+}
+
+experiment CivilianSupport for Community {
+    seed 42;
+    at 5s alert = 1;
+    at 7s Home0.disruption = 0.5;
+    at 8s outage = 0.9;
+    at 10s alert = 0;
+    at 13s Home3.disruption = 0.4;
+    at 16s alert = 1;
+    at 19s outage = 0;
+    at 21s alert = 0;
+    at 23s Home0.disruption = 0;
+    at 26s Home3.disruption = 0;
+    run 40s step 100ms;
+}

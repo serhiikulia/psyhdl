@@ -12,7 +12,7 @@ final class Viewer {
             String template = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
             int marker = template.indexOf("<!--CSV-->");
             String escaped = name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-            out.print(template.substring(0, marker).replace("@FILE@", escaped));
+            out.print(template.substring(0, marker).replace("@GRAPH@", model.graph() == null ? "null" : model.graph().json()).replace("@FILE@", escaped));
             // Simulator output contains only identifiers, numeric fields and delimiters.
             model.simulate(out);
             out.print(template.substring(marker + "<!--CSV-->".length()));

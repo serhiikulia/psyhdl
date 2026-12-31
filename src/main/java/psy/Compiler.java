@@ -52,8 +52,9 @@ final class Compiler {
     }
 
     private Model build(FileContext file, Path directory) {
-        var hierarchy = new Hierarchy(file, directory);
         long seed = integer(file.seedValue, 0, Long.MAX_VALUE);
+        var graph = SocialGraph.expand(file, seed);
+        var hierarchy = new Hierarchy(file, directory);
         int repeats = (int) integer(file.repetitions, 1, Integer.MAX_VALUE);
         require(repeats > 0, file, "repeat must be positive");
         var samples = new LinkedHashMap<Integer,Model.Normal>();
@@ -175,6 +176,13 @@ final class Compiler {
             for (var action : item.node().action()) {
                 if (action.deferred() != null) events.add(item.prefix() + action.identifier().getText());
             }
+        }
+        if (graph != null) {
+            var s = file.social();
+            String first = graph.group() + "0.";
+            String destination = s.destination == null ? "level" : s.destination.getText();
+            require(slots.containsKey(first + graph.signal()), s, "Unknown spread signal " + graph.signal());
+            require(states.contains(first + destination), s, "Spread target must be a state: " + destination);
         }
         var pulses = new ArrayList<Model.Pulse>();
         var driven = new LinkedHashSet<Integer>();
@@ -305,10 +313,10 @@ final class Compiler {
         }
         return new Model(List.copyOf(slots.keySet()), initial, rates, changes, step, ticks,
                 List.copyOf(events), triggers, actions, schedules, delays, pulses, resolve(bindings, file), retention, dynamicWeights, ranges,
-                new Model.Experiment(seed, repeats, samples), List.copyOf(checks), machines);
+                new Model.Experiment(seed, repeats, samples), List.copyOf(checks), machines, graph);
     }
 
-    private static long integer(Token token, long fallback, long max) {
+    static long integer(Token token, long fallback, long max) {
         if (token == null) return fallback;
         try {
             long value = Long.parseLong(token.getText());

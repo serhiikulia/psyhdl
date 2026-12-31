@@ -121,7 +121,15 @@ async function refresh(){
     try{
         const data=await post('graph',text);
         if(serial!==id || code.value!==text) return;
-        modules=decode(data);
+        modules=data.trim() ? decode(data) : [];
+        if (!modules.length) {
+            parsed=text;
+            current=null;
+            svg.replaceChildren();
+            $('modules').replaceChildren();
+            status('Запустіть симуляцію для перегляду мережі');
+            return;
+        }
         parsed=text;
         const index=Math.max(0,current ? modules.findIndex(m=>m.name===current.name)
             : modules.findIndex(m=>m.kind==='environment'));
