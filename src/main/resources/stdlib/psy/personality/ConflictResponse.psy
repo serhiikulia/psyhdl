@@ -1,0 +1,37 @@
+// Illustrative feedback model. Gains and thresholds are hypotheses.
+agent ConflictResponse {
+    input signal mbti_level;
+    input signal disc_level;
+    input signal criticism;
+    input signal reassurance;
+    parameter mbti_share: real [0..1] = 0.5;
+    parameter trust_limit: real [0..1] = 0.65;
+    memory hurt: real [0..1] clamp = 0;
+    state stress: real [0..1] clamp = 0;
+    state anger: real [0..1] clamp = 0;
+    state trust: real [0..1] clamp = 0.85;
+
+    machine decision {
+        initial Listening;
+        state Listening;
+        state Challenge;
+        state Pause;
+        transition Listening -> Challenge when anger > 0.3 && trust >= trust_limit;
+        transition Listening -> Pause when anger > 0.3 && trust < trust_limit;
+        transition Challenge -> Listening when anger < 0.1;
+        transition Pause -> Listening when anger < 0.1;
+    }
+
+    continuous {
+        d(stress)/dt = mbti_share * mbti_level + (1 - mbti_share) * disc_level
+                     + 0.6 * criticism - stress - 0.4 * reassurance;
+        d(anger)/dt = stress * (1 + hurt) - anger - 0.5 * decision.Pause * anger;
+        d(trust)/dt = 0.5 * (0.85 - hurt - trust) + 0.2 * reassurance;
+    }
+
+    when criticism crosses above 0.5 { emit offended; }
+    when decision.Challenge crosses above 0.5 { emit objection; }
+    when decision.Pause crosses above 0.5 { emit timeout; }
+    on offended { hurt += 0.45 * (1 + stress); }
+    decay hurt half_life 40s;
+}

@@ -1,0 +1,45 @@
+import psy.personality.MBTI;
+import psy.personality.DISC;
+import psy.personality.ConflictResponse;
+
+// DISC weights are independent choices for these two fictional participants.
+environment Dialogue {
+    input signal dispute;
+    input signal ambiguity;
+    MBTI a_type { extraversion = 0; intuition = 1; feeling = 0; judging = 1; }
+    DISC a_style { dominance = 0.7; influence = 0.3; steadiness = 0.4; conscientiousness = 0.9; }
+    MBTI b_type { extraversion = 1; intuition = 1; feeling = 1; judging = 0; }
+    DISC b_style { dominance = 0.4; influence = 0.8; steadiness = 0.7; conscientiousness = 0.3; }
+    ConflictResponse intj;
+    ConflictResponse enfp;
+
+    dispute -> a_type.conflict;
+    dispute -> a_style.conflict;
+    dispute -> b_type.conflict;
+    dispute -> b_style.conflict;
+    ambiguity -> a_type.uncertainty;
+    ambiguity -> a_style.uncertainty;
+    ambiguity -> b_type.uncertainty;
+    ambiguity -> b_style.uncertainty;
+    a_type.activation -> intj.mbti_level;
+    a_style.activation -> intj.disc_level;
+    b_type.activation -> enfp.mbti_level;
+    b_style.activation -> enfp.disc_level;
+
+    intj.objection -> enfp.criticism delay 500ms pulse 1s;
+    enfp.objection -> intj.criticism delay 500ms pulse 1s;
+    intj.timeout -> enfp.reassurance delay 500ms pulse 1s;
+    enfp.timeout -> intj.reassurance delay 500ms pulse 1s;
+}
+
+experiment RepeatedDispute for Dialogue {
+    at 1s dispute = 1;
+    at 1s ambiguity = 0.4;
+    at 6s dispute = 0;
+    at 6s ambiguity = 0;
+    at 16s dispute = 1;
+    at 16s ambiguity = 0.4;
+    at 21s dispute = 0;
+    at 21s ambiguity = 0;
+    run 32s step 100ms;
+}
