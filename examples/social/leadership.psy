@@ -1,0 +1,32 @@
+agent Colleague {
+    input signal helpful: real [0..1] strict;
+    state credibility: real [0..1] clamp = 0.5;
+    continuous {
+        d(credibility)/dt = 0.25 * (helpful - credibility);
+    }
+}
+
+agent Team {
+    input signal first: real [0..1] strict;
+    input signal second: real [0..1] strict;
+    state preference: real [0..1] clamp = 0.5;
+    continuous {
+        d(preference)/dt = first * (1 - preference) - second * preference;
+    }
+}
+
+environment Group {
+    Colleague alex;
+    Colleague sam;
+    Team team;
+    alex.credibility -> team.first;
+    sam.credibility -> team.second;
+}
+
+experiment Observe for Group {
+    at 1s alex.helpful = 0.9;
+    at 1s sam.helpful = 0.2;
+    at 12s alex.helpful = 0.3;
+    at 12s sam.helpful = 0.8;
+    run 30s step 100ms;
+}

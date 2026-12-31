@@ -1,0 +1,35 @@
+agent Peer {
+    input signal signal_level: real [0..1] strict;
+    state response: real [0..1] clamp = 0;
+    continuous {
+        d(response)/dt = signal_level - response;
+    }
+}
+
+agent Participant {
+    input signal ridicule: real [0..1] strict;
+    input signal support: real [0..1] strict;
+    state isolation: real [0..1] clamp = 0;
+    state participation: real [0..1] clamp = 1;
+    continuous {
+        d(isolation)/dt = 0.55 * ridicule * (1 - isolation) - (0.06 + 0.5 * support) * isolation;
+        d(participation)/dt = 0.4 * (1 - isolation - participation);
+    }
+}
+
+environment Group {
+    Peer aggressor;
+    Peer witness;
+    Participant person;
+    aggressor.response -> person.ridicule;
+    witness.response -> person.support;
+}
+
+experiment Observe for Group {
+    at 1s aggressor.signal_level = 1;
+    at 5s aggressor.signal_level = 0;
+    at 8s witness.signal_level = 1;
+    at 12s aggressor.signal_level = 1;
+    at 16s aggressor.signal_level = 0;
+    run 30s step 100ms;
+}

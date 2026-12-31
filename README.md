@@ -34,6 +34,10 @@ gcc -std=c23 -O2 -ffp-contract=off build/c/emotional_state.c -lm -o build/c/emot
 ./build/c/emotional_state
 ```
 
+## Social simulation
+
+[Сім соціальних сценаріїв](docs/uk/social.md) in `examples/social/` cover family feedback, emotional contagion, conflicting information, reputation, informal leadership, group formation and isolation. Run `./psy view examples/social/family.psy` from source. These examples use the current main branch.
+
 ## PsyHDL Scenarios
 
 [Український путівник для 10 сценаріїв](docs/uk/scenarios.md) · [Personality and relationships](docs/uk/personality.md)

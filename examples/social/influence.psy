@@ -1,0 +1,17 @@
+import psy.social.Opinion;
+
+environment Group {
+    Opinion sender { reliance = 0; }
+    Opinion trusting { reliance = 0.85; }
+    Opinion critical { reliance = 0.2; }
+    sender.agreement -> trusting.message;
+    sender.agreement -> critical.message;
+}
+
+experiment Observe for Group {
+    at 0s trusting.evidence = 0.1;
+    at 0s critical.evidence = 0.1;
+    at 1s sender.evidence = 1;
+    at 12s sender.evidence = 0.1;
+    run 30s step 100ms;
+}

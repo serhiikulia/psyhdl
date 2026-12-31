@@ -1,0 +1,9 @@
+agent Opinion {
+    input signal message: real [0..1] strict;
+    input signal evidence: real [0..1] strict;
+    parameter reliance: real [0..1] = 0.6;
+    state agreement: real [0..1] clamp = 0;
+    continuous {
+        d(agreement)/dt = 0.5 * (reliance * message + (1 - reliance) * evidence - agreement);
+    }
+}

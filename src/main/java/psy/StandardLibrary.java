@@ -17,6 +17,9 @@ final class StandardLibrary {
         "psy.personality.MBTI",
         "psy.personality.DISC",
         "psy.regulation.Defenses",
+        "psy.social.Mood",
+        "psy.social.Opinion",
+        "psy.social.Reputation",
         "psy.regulation.Inhibition"
     );
 

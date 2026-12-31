@@ -1,0 +1,10 @@
+agent Mood {
+    input signal shock: real [0..1] strict;
+    input signal peer: real [0..1] strict;
+    input signal support: real [0..1] strict;
+    parameter sensitivity: real [0..1] = 0.7;
+    state distress: real [0..1] clamp = 0;
+    continuous {
+        d(distress)/dt = shock + sensitivity * peer - (1 + support) * distress;
+    }
+}

@@ -1,0 +1,29 @@
+agent Member {
+    input signal neighbor: real [0..1] strict;
+    input signal outside: real [0..1] strict;
+    parameter anchor: real [0..1] = 0.5;
+    parameter bridge: real [0..1] = 0.1;
+    state position: real [0..1] clamp = 0.5;
+    continuous {
+        d(position)/dt = 0.6 * (neighbor - position) + bridge * (outside - position) + anchor * (1 - position) - (1 - anchor) * position;
+    }
+}
+
+environment Group {
+    Member a { anchor = 0.1; }
+    Member b { anchor = 0.4; }
+    Member c { anchor = 0.6; }
+    Member e { anchor = 0.9; }
+    a.position -> b.neighbor;
+    b.position -> a.neighbor;
+    c.position -> e.neighbor;
+    e.position -> c.neighbor;
+    a.position -> e.outside;
+    e.position -> a.outside;
+    b.position -> c.outside;
+    c.position -> b.outside;
+}
+
+experiment Observe for Group {
+    run 30s step 100ms;
+}

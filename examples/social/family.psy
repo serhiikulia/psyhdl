@@ -1,0 +1,17 @@
+import psy.social.Mood;
+
+environment Group {
+    Mood grandparent;
+    Mood parent;
+    Mood child { sensitivity = 0.9; }
+    grandparent.distress -> parent.peer delay 1s;
+    parent.distress -> child.peer delay 1s;
+    child.distress -> parent.shock delay 1s;
+}
+
+experiment Observe for Group {
+    at 1s grandparent.shock = 0.65;
+    at 5s parent.support = 1;
+    at 8s grandparent.shock = 0;
+    run 30s step 100ms;
+}

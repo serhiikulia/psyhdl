@@ -1,0 +1,18 @@
+import psy.social.Reputation;
+
+environment Group {
+    Reputation first { indirect = 0; }
+    Reputation second { indirect = 0; }
+    Reputation listener;
+    first.rating -> listener.report;
+}
+
+experiment Observe for Group {
+    at 1s first.failure = 1;
+    at 1s second.success = 1;
+    at 5s first.failure = 0;
+    at 5s second.success = 0;
+    at 15s listener.success = 1;
+    at 23s listener.success = 0;
+    run 30s step 100ms;
+}

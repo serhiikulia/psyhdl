@@ -1,0 +1,10 @@
+agent Reputation {
+    input signal success: real [0..1] strict;
+    input signal failure: real [0..1] strict;
+    input signal report: real [0..1] strict;
+    parameter indirect: real [0..1] = 0.3;
+    state rating: real [0..1] clamp = 0.5;
+    continuous {
+        d(rating)/dt = 0.5 * (success * (1 - rating) - failure * rating) + indirect * (report - rating);
+    }
+}

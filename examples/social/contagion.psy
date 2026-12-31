@@ -1,0 +1,16 @@
+import psy.social.Mood;
+
+environment Group {
+    Mood source;
+    Mood middle;
+    Mood last;
+    source.distress -> middle.peer delay 2s;
+    middle.distress -> last.peer delay 2s;
+    last.distress -> source.peer delay 2s;
+}
+
+experiment Observe for Group {
+    at 1s source.shock = 1;
+    at 4s source.shock = 0;
+    run 30s step 100ms;
+}
