@@ -1,0 +1,11 @@
+import psy.personality.Motivation;
+
+// Only the rate of unmet autonomy differs. Neither agent receives external input.
+environment Choices {
+    Motivation first;
+    Motivation second { autonomy_rate = 0.1; }
+}
+
+experiment InternalDrives for Choices {
+    run 45s step 100ms;
+}

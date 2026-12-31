@@ -11,6 +11,7 @@ final class StandardLibrary {
         "psy.cognition.Attention",
         "psy.memory.Association",
         "psy.personality.ConflictResponse",
+        "psy.personality.Motivation",
         "psy.personality.MBTI",
         "psy.personality.DISC",
         "psy.regulation.Inhibition"

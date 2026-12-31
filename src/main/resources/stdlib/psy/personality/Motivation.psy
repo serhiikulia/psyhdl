@@ -1,0 +1,51 @@
+// Unmet needs grow over time. Rates are illustrative, in units per second.
+agent Motivation {
+    input signal stress: real [0..1] strict;
+    input signal uncertainty: real [0..1] strict;
+    parameter safety_rate: real [0..1] = 0.03;
+    parameter recognition_rate: real [0..1] = 0.05;
+    parameter closeness_rate: real [0..1] = 0.08;
+    parameter autonomy_rate: real [0..1] = 0.06;
+    parameter control_rate: real [0..1] = 0.04;
+    state safety: real [0..1] clamp = 0;
+    state recognition: real [0..1] clamp = 0;
+    state closeness: real [0..1] clamp = 0;
+    state autonomy: real [0..1] clamp = 0;
+    state control: real [0..1] clamp = 0;
+
+    machine action {
+        initial Idle;
+        state Idle;
+        state SeekSafety;
+        state ShareWork;
+        state Connect;
+        state Withdraw;
+        state Plan;
+
+        // Earlier needs win exact ties. Finish the current action before choosing again.
+        transition Idle -> SeekSafety when safety >= 0.6 && safety >= recognition && safety >= closeness && safety >= autonomy && safety >= control;
+        transition Idle -> ShareWork when recognition >= 0.6 && recognition > safety && recognition >= closeness && recognition >= autonomy && recognition >= control;
+        transition Idle -> Connect when closeness >= 0.6 && closeness > safety && closeness > recognition && closeness >= autonomy && closeness >= control;
+        transition Idle -> Withdraw when autonomy >= 0.6 && autonomy > safety && autonomy > recognition && autonomy > closeness && autonomy >= control;
+        transition Idle -> Plan when control >= 0.6 && control > safety && control > recognition && control > closeness && control > autonomy;
+        transition SeekSafety -> Idle when safety <= 0.2;
+        transition ShareWork -> Idle when recognition <= 0.2;
+        transition Connect -> Idle when closeness <= 0.2;
+        transition Withdraw -> Idle when autonomy <= 0.2;
+        transition Plan -> Idle when control <= 0.2;
+    }
+
+    continuous {
+        d(safety)/dt = (safety_rate + 0.15 * stress) * (1 - action.SeekSafety) - 0.3 * action.SeekSafety;
+        d(recognition)/dt = (recognition_rate) * (1 - action.ShareWork) - 0.3 * action.ShareWork;
+        d(closeness)/dt = (closeness_rate + 0.1 * action.Withdraw) * (1 - action.Connect) - 0.3 * action.Connect;
+        d(autonomy)/dt = (autonomy_rate + 0.12 * action.Connect) * (1 - action.Withdraw) - 0.3 * action.Withdraw;
+        d(control)/dt = (control_rate + 0.08 * uncertainty) * (1 - action.Plan) - 0.3 * action.Plan;
+    }
+
+    when action.SeekSafety crosses above 0.5 { emit shelter; }
+    when action.ShareWork crosses above 0.5 { emit show_work; }
+    when action.Connect crosses above 0.5 { emit reach_out; }
+    when action.Withdraw crosses above 0.5 { emit take_space; }
+    when action.Plan crosses above 0.5 { emit make_plan; }
+}
