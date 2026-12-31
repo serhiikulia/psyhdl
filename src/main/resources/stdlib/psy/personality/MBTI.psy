@@ -1,0 +1,21 @@
+// Hypothetical response gains, not a validated personality assessment.
+module MBTI {
+    input signal social: real [0..1] strict;
+    input signal novelty: real [0..1] strict;
+    input signal conflict: real [0..1] strict;
+    input signal uncertainty: real [0..1] strict;
+    parameter extraversion: real [0..1] = 0.5;
+    parameter intuition: real [0..1] = 0.5;
+    parameter feeling: real [0..1] = 0.5;
+    parameter judging: real [0..1] = 0.5;
+    parameter response_time: time = 1s;
+    state activation: real [0..1] clamp = 0;
+
+    continuous {
+        d(activation)/dt = (social * (0.2 + 0.6 * extraversion)
+                          + novelty * (0.2 + 0.6 * intuition)
+                          + conflict * (0.2 + 0.6 * feeling)
+                          + uncertainty * (0.2 + 0.6 * judging)
+                          - activation) / response_time;
+    }
+}

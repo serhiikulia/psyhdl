@@ -38,6 +38,7 @@ gcc -std=c23 -O2 -ffp-contract=off build/c/emotional_state.c -lm -o build/c/emot
 
 | Example | Demonstrates |
 |---|---|
+| [`examples/personality.psy`](examples/personality.psy) | MBTI and DISC response hypotheses · [Налаштування профілів](docs/uk/personality.md) |
 | `examples/fear.psy` | Continuous state, input changes and Euler integration |
 | `examples/conditioning.psy` | Memory, learning and decay |
 | `examples/relationship.psy` | Agents, event pulses and delayed interaction |

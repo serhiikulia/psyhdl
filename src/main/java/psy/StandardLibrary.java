@@ -10,6 +10,8 @@ final class StandardLibrary {
         "psy.emotions.Anger",
         "psy.cognition.Attention",
         "psy.memory.Association",
+        "psy.personality.MBTI",
+        "psy.personality.DISC",
         "psy.regulation.Inhibition"
     );
 

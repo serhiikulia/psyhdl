@@ -1,0 +1,46 @@
+import psy.personality.MBTI;
+import psy.personality.DISC;
+
+// Illustrative hypotheses only. Each profile receives the same four pulses.
+environment Comparison {
+    input signal social;
+    input signal novelty;
+    input signal conflict;
+    input signal uncertainty;
+    MBTI ENFP { extraversion = 1; intuition = 1; feeling = 1; judging = 0; }
+    MBTI ISTJ { extraversion = 0; intuition = 0; feeling = 0; judging = 1; }
+    DISC profileD { influence = 0; dominance = 1; steadiness = 0; conscientiousness = 0; }
+    DISC profileS { influence = 0; dominance = 0; steadiness = 1; conscientiousness = 0; }
+
+    social -> ENFP.social;
+    social -> ISTJ.social;
+    social -> profileD.social;
+    social -> profileS.social;
+
+    novelty -> ENFP.novelty;
+    novelty -> ISTJ.novelty;
+    novelty -> profileD.novelty;
+    novelty -> profileS.novelty;
+
+    conflict -> ENFP.conflict;
+    conflict -> ISTJ.conflict;
+    conflict -> profileD.conflict;
+    conflict -> profileS.conflict;
+
+    uncertainty -> ENFP.uncertainty;
+    uncertainty -> ISTJ.uncertainty;
+    uncertainty -> profileD.uncertainty;
+    uncertainty -> profileS.uncertainty;
+}
+
+experiment Stimuli for Comparison {
+    at 1s social = 1;
+    at 3s social = 0;
+    at 7s novelty = 1;
+    at 9s novelty = 0;
+    at 13s conflict = 1;
+    at 15s conflict = 0;
+    at 19s uncertainty = 1;
+    at 21s uncertainty = 0;
+    run 24s step 100ms;
+}
