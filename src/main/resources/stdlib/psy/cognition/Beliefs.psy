@@ -1,0 +1,38 @@
+// Illustrative interpretations of a delayed reply.
+// Each explanation starts with one unit of support plus a configurable bias.
+module Beliefs {
+    input signal silence: real [0..1] strict;
+    input signal confirmed_busy: real [0..1] strict;
+    input signal confirmed_ignored: real [0..1] strict;
+    input signal confirmed_mistake: real [0..1] strict;
+
+    parameter busy_bias: real [0..100] = 0;
+    parameter ignored_bias: real [0..100] = 0;
+    parameter mistake_bias: real [0..100] = 0;
+    parameter evidence_weight: real [0..100] = 1;
+    memory busy_evidence = 0;
+    memory ignored_evidence = 0;
+    memory mistake_evidence = 0;
+
+    state patience: real [0..1] clamp = 0;
+    state anger: real [0..1] clamp = 0;
+    state guilt: real [0..1] clamp = 0;
+    state distress: real [0..1] clamp = 0;
+
+    continuous {
+        d(patience)/dt = silence * (1 + busy_bias + busy_evidence)
+            / (3 + busy_bias + ignored_bias + mistake_bias + busy_evidence + ignored_evidence + mistake_evidence) - patience;
+        d(anger)/dt = silence * (1 + ignored_bias + ignored_evidence)
+            / (3 + busy_bias + ignored_bias + mistake_bias + busy_evidence + ignored_evidence + mistake_evidence) - anger;
+        d(guilt)/dt = silence * (1 + mistake_bias + mistake_evidence)
+            / (3 + busy_bias + ignored_bias + mistake_bias + busy_evidence + ignored_evidence + mistake_evidence) - guilt;
+        d(distress)/dt = anger + guilt - distress;
+    }
+
+    when confirmed_busy crosses above 0.5 { emit learned_busy; }
+    when confirmed_ignored crosses above 0.5 { emit learned_ignored; }
+    when confirmed_mistake crosses above 0.5 { emit learned_mistake; }
+    on learned_busy { busy_evidence += evidence_weight; }
+    on learned_ignored { ignored_evidence += evidence_weight; }
+    on learned_mistake { mistake_evidence += evidence_weight; }
+}

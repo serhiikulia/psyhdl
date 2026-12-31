@@ -1,0 +1,35 @@
+import psy.cognition.Beliefs;
+import psy.personality.Motivation;
+
+environment Waiting {
+    input signal silence;
+    input signal explanation;
+    Beliefs patient { busy_bias = 3; evidence_weight = 4; }
+    Beliefs suspicious { ignored_bias = 3; evidence_weight = 4; }
+    Beliefs self_critical { mistake_bias = 3; evidence_weight = 4; }
+
+    Motivation patient_needs;
+    Motivation suspicious_needs;
+    Motivation self_critical_needs;
+
+    silence -> patient.silence;
+    silence -> suspicious.silence;
+    silence -> self_critical.silence;
+    explanation -> patient.confirmed_busy;
+    explanation -> suspicious.confirmed_busy;
+    explanation -> self_critical.confirmed_busy;
+    patient.distress -> patient_needs.stress;
+    suspicious.distress -> suspicious_needs.stress;
+    self_critical.distress -> self_critical_needs.stress;
+}
+
+experiment DelayedReply for Waiting {
+    at 1s silence = 1;
+    at 6s silence = 0;
+    // A reply explains that the sender was busy.
+    at 6s explanation = 1;
+    at 7s explanation = 0;
+    at 16s silence = 1;
+    at 21s silence = 0;
+    run 26s step 100ms;
+}

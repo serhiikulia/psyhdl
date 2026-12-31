@@ -9,6 +9,7 @@ final class StandardLibrary {
         "psy.emotions.Fear",
         "psy.emotions.Anger",
         "psy.cognition.Attention",
+        "psy.cognition.Beliefs",
         "psy.memory.Association",
         "psy.personality.ConflictResponse",
         "psy.personality.Motivation",

@@ -38,6 +38,7 @@ gcc -std=c23 -O2 -ffp-contract=off build/c/emotional_state.c -lm -o build/c/emot
 
 | Example | Demonstrates |
 |---|---|
+| [`examples/beliefs.psy`](examples/beliefs.psy) | Interpretation, evidence and emotional learning · [Переконання](docs/uk/personality.md#переконання) |
 | [`examples/motivation.psy`](examples/motivation.psy) | Five competing needs and autonomous decisions · [Мотивація](docs/uk/personality.md#мотивація) |
 | [`examples/motivated_dialogue.psy`](examples/motivated_dialogue.psy) | Stress, voluntary contact and trust between agents |
 | [`examples/personality_conflict.psy`](examples/personality_conflict.psy) | Repeated conflict, memory, trust and reciprocal decisions |
