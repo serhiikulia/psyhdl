@@ -1,0 +1,33 @@
+// Compare a and b under the same timeline. Illustrative rates per second.
+agent Jealousy {
+    input signal ambiguity;
+    input signal support;
+    parameter sensitivity: real [0..1] = 0.3;
+    state fear: real [0..1] clamp = 0;
+    state jealousy: real [0..1] clamp = 0;
+
+    continuous {
+        d(fear)/dt = sensitivity * ambiguity - fear - 0.4 * support;
+        d(jealousy)/dt = 0.5 * (fear - jealousy);
+    }
+}
+
+environment Pair {
+    input signal ambiguity;
+    input signal support;
+    Jealousy a;
+    Jealousy b { sensitivity = 0.9; }
+
+    ambiguity -> a.ambiguity;
+    ambiguity -> b.ambiguity;
+    support -> a.support;
+    support -> b.support;
+}
+
+experiment Compare for Pair {
+    at 2s ambiguity = 1;
+    at 7s support = 1;
+    at 10s ambiguity = 0;
+    at 13s support = 0;
+    run 30s step 100ms;
+}

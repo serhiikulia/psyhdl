@@ -19,7 +19,7 @@ test {
     inputs.property('nativeCompiler', System.getenv('CC') ?: 'cc')
 }
 
-version = '1.1.0-rc.1'
+version = '1.1.0-rc.2'
 // ANTLR generates sources at build time. Ship only its runtime with the application.
 configurations.runtimeClasspath.exclude group: 'org.antlr', module: 'antlr4'
 jar { manifest { attributes('Implementation-Version': project.version) } }

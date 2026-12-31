@@ -1,0 +1,25 @@
+// Compare a and b under the same timeline. Illustrative rates per second.
+agent Conformity {
+    input signal pressure;
+    parameter susceptibility: real [0..1] = 0.15;
+    state public_agreement: real [0..1] clamp = 0;
+
+    continuous {
+        d(public_agreement)/dt = 0.6 * (pressure * susceptibility - public_agreement);
+    }
+}
+
+environment Pair {
+    input signal pressure;
+    Conformity a;
+    Conformity b { susceptibility = 0.85; }
+
+    pressure -> a.pressure;
+    pressure -> b.pressure;
+}
+
+experiment Compare for Pair {
+    at 3s pressure = 1;
+    at 15s pressure = 0;
+    run 30s step 100ms;
+}

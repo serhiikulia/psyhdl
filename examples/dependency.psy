@@ -1,0 +1,28 @@
+// Compare a and b under the same timeline. Illustrative rates per second.
+agent Dependency {
+    input signal available;
+    parameter reliance: real [0..1] = 0.2;
+    state security: real [0..1] clamp = 1;
+    state distress: real [0..1] clamp = 0;
+
+    continuous {
+        d(security)/dt = 0.5 * (1 - reliance * (1 - available) - security);
+        d(distress)/dt = 0.4 * (1 - security - distress);
+    }
+}
+
+environment Pair {
+    input signal available;
+    Dependency a;
+    Dependency b { reliance = 0.9; }
+
+    available -> a.available;
+    available -> b.available;
+}
+
+experiment Compare for Pair {
+    at 0s available = 1;
+    at 5s available = 0;
+    at 17s available = 1;
+    run 30s step 100ms;
+}

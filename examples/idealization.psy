@@ -1,0 +1,33 @@
+// Compare a and b under the same timeline. Illustrative rates per second.
+agent Idealization {
+    input signal rapport;
+    input signal differences;
+    parameter positive_bias: real [0..1] = 0.1;
+    state attraction: real [0..1] clamp = 0;
+    state perceived_fit: real [0..1] clamp = 0;
+
+    continuous {
+        d(attraction)/dt = 0.3 * (rapport - attraction);
+        d(perceived_fit)/dt = 0.5 * (attraction * (1 - differences * (1 - positive_bias)) - perceived_fit);
+    }
+}
+
+environment Pair {
+    input signal rapport;
+    input signal differences;
+    Idealization a;
+    Idealization b { positive_bias = 0.8; }
+
+    rapport -> a.rapport;
+    rapport -> b.rapport;
+    differences -> a.differences;
+    differences -> b.differences;
+}
+
+experiment Compare for Pair {
+    at 1s rapport = 1;
+    at 9s differences = 1;
+    at 18s differences = 0;
+    at 18s rapport = 0;
+    run 30s step 100ms;
+}

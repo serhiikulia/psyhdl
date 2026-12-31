@@ -1,0 +1,33 @@
+// Compare a and b under the same timeline. Illustrative rates per second.
+agent Breakup {
+    input signal loss;
+    input signal reminder;
+    parameter recovery: real [0..1] = 0.08;
+    state longing: real [0..1] clamp = 0;
+    state sadness: real [0..1] clamp = 0;
+
+    continuous {
+        d(longing)/dt = (loss + 0.5 * reminder) * (1 - longing) - recovery * longing;
+        d(sadness)/dt = 0.5 * (longing - sadness);
+    }
+}
+
+environment Pair {
+    input signal loss;
+    input signal reminder;
+    Breakup a;
+    Breakup b { recovery = 0.3; }
+
+    loss -> a.loss;
+    loss -> b.loss;
+    reminder -> a.reminder;
+    reminder -> b.reminder;
+}
+
+experiment Compare for Pair {
+    at 2s loss = 1;
+    at 4s loss = 0;
+    at 15s reminder = 1;
+    at 16s reminder = 0;
+    run 30s step 100ms;
+}

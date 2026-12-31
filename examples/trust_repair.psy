@@ -1,0 +1,37 @@
+// Compare a and b under the same timeline. Illustrative rates per second.
+agent TrustRepair {
+    input signal breach;
+    input signal reliability;
+    parameter repair_rate: real [0..1] = 0.06;
+    state hurt: real [0..1] clamp = 0;
+    state trust: real [0..1] clamp = 0.9;
+
+    continuous {
+        d(hurt)/dt = breach * (1 - hurt) - 0.08 * hurt;
+        d(trust)/dt = repair_rate * reliability * (1 - hurt) * (1 - trust) - breach * trust;
+    }
+}
+
+environment Pair {
+    input signal breach;
+    input signal reliability;
+    TrustRepair a;
+    TrustRepair b { repair_rate = 0.4; }
+
+    breach -> a.breach;
+    breach -> b.breach;
+    reliability -> a.reliability;
+    reliability -> b.reliability;
+}
+
+experiment Compare for Pair {
+    at 2s breach = 1;
+    at 3s breach = 0;
+    at 6s reliability = 1;
+    at 9s reliability = 0;
+    at 12s reliability = 1;
+    at 15s reliability = 0;
+    at 18s reliability = 1;
+    at 22s reliability = 0;
+    run 30s step 100ms;
+}

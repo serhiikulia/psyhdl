@@ -1,4 +1,4 @@
-# PsyHDL 1.1.0-rc.1
+# PsyHDL 1.1.0-rc.2
 
 **PsyHDL** — предметно-орієнтована мова для створення й симуляції моделей психічних процесів.
 
@@ -34,6 +34,18 @@ gcc -std=c23 -O2 -ffp-contract=off build/c/emotional_state.c -lm -o build/c/emot
 ./build/c/emotional_state
 ```
 
+## PsyHDL Scenarios
+
+[Український путівник для 10 сценаріїв](docs/uk/scenarios.md) · [Personality and relationships](docs/uk/personality.md)
+
+Run `./psy view examples/jealousy.psy` from source. Compare the same timeline under two parameter settings.
+
+| Topic | Files in examples/ |
+|---|---|
+| Relationships | jealousy.psy, idealization.psy, dependency.psy, breakup.psy, trust_repair.psy |
+| Motivation and workload | burnout.psy, procrastination.psy, helplessness.psy |
+| Beliefs and social pressure | dissonance.psy, conformity.psy |
+
 ## Explore the language
 
 | Example | Demonstrates |
@@ -59,7 +71,7 @@ All coefficient values in bundled psychological examples are illustrative and un
 
 ## Development
 
-Run the full suite with `CC=gcc ./gradlew clean test` or `CC=clang ./gradlew clean test`. Native parity tests compile each included example, then compare its Java and C traces. GitHub Actions runs both GCC 14 and Clang 18 on Linux.
+Run the full suite with `CC=gcc ./gradlew clean test` or `CC=clang ./gradlew clean test`. Native parity tests compile selected examples, then compare its Java and C traces. GitHub Actions runs both GCC 14 and Clang 18 on Linux.
 
 The extension in `editors/vscode` provides .psy syntax highlighting, bracket pairing and snippets. Install the packaged VSIX from the release or run `code --install-extension psyhdl-1.0.0.vsix`. It does not run models.
 

@@ -1,0 +1,27 @@
+// Compare a and b under the same timeline. Illustrative rates per second.
+agent Dissonance {
+    input signal inconsistent_act;
+    parameter flexibility: real [0..1] = 0.03;
+    state revision: real [0..1] clamp = 0;
+    state tension: real [0..1] clamp = 0;
+
+    continuous {
+        d(revision)/dt = flexibility * inconsistent_act * (1 - revision);
+        d(tension)/dt = inconsistent_act * (1 - revision) - tension;
+    }
+}
+
+environment Pair {
+    input signal inconsistent_act;
+    Dissonance a;
+    Dissonance b { flexibility = 0.4; }
+
+    inconsistent_act -> a.inconsistent_act;
+    inconsistent_act -> b.inconsistent_act;
+}
+
+experiment Compare for Pair {
+    at 2s inconsistent_act = 1;
+    at 18s inconsistent_act = 0;
+    run 30s step 100ms;
+}

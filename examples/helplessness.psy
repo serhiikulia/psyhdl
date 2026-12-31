@@ -1,0 +1,32 @@
+// Compare a and b under the same timeline. Illustrative rates per second.
+agent Helplessness {
+    input signal failure;
+    input signal opportunity;
+    parameter failure_weight: real [0..1] = 0.06;
+    state control: real [0..1] clamp = 1;
+    state effort: real [0..1] clamp = 1;
+
+    continuous {
+        d(control)/dt = 0.35 * opportunity * effort * (1 - control) - failure_weight * failure * control;
+        d(effort)/dt = 0.7 * (control - effort);
+    }
+}
+
+environment Pair {
+    input signal failure;
+    input signal opportunity;
+    Helplessness a;
+    Helplessness b { failure_weight = 0.4; }
+
+    failure -> a.failure;
+    failure -> b.failure;
+    opportunity -> a.opportunity;
+    opportunity -> b.opportunity;
+}
+
+experiment Compare for Pair {
+    at 1s failure = 1;
+    at 10s failure = 0;
+    at 12s opportunity = 1;
+    run 30s step 100ms;
+}

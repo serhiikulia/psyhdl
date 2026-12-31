@@ -1,0 +1,29 @@
+// Compare a and b under the same timeline. Illustrative rates per second.
+agent Procrastination {
+    input signal urgency;
+    parameter aversion: real [0..1] = 0.2;
+    state effort: real [0..1] clamp = 0;
+    state progress: real [0..1] clamp = 0;
+
+    continuous {
+        d(effort)/dt = urgency - aversion - effort;
+        d(progress)/dt = 0.3 * effort * (1 - progress);
+    }
+}
+
+environment Pair {
+    input signal urgency;
+    Procrastination a;
+    Procrastination b { aversion = 0.8; }
+
+    urgency -> a.urgency;
+    urgency -> b.urgency;
+}
+
+experiment Compare for Pair {
+    at 1s urgency = 0.4;
+    at 10s urgency = 0.7;
+    at 16s urgency = 1;
+    at 20s urgency = 0;
+    run 30s step 100ms;
+}
