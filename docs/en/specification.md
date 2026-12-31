@@ -1,4 +1,4 @@
-# PsyHDL 1.0 language specification
+# PsyHDL 1.1 language specification
 
 [Українська](../uk/specification.md) · [EBNF](../PsyHDL.ebnf) · [Reference](reference.md) · [Tutorial](tutorial.md)
 
@@ -12,7 +12,7 @@ Elaboration expands reachable instances depth first in declaration order. Each i
 
 ## Values and time
 
-All numeric storage uses binary64. A real range [a..b] is inclusive, with a ≤ b. The default policy for a range is strict. Reject out-of-range values in strict mode and saturate them in clamp mode. Non-finite stored values are errors. A time parameter uses a nonnegative duration in s or ms. Arithmetic uses seconds and has no dimensional inference. Inputs initially hold zero unless driven. Parameters stay constant in a run. Each state needs one derivative equation or at least one incoming numeric link. At most one equation is allowed. Memory changes through handlers and optional exponential decay.
+All numeric storage uses binary64. A real range [a..b] is inclusive, with a ≤ b. The default policy for a range is strict. Reject out-of-range values in strict mode and saturate them in clamp mode. Non-finite stored values are errors. A time parameter uses a nonnegative duration in ms, s, min, h, day, week or year. A week is 7 days and a year is fixed at 365 days. Arithmetic uses seconds and has no dimensional inference. Inputs initially hold zero unless driven. Parameters stay constant in a run. Each state needs one derivative equation or at least one incoming numeric link. At most one equation is allowed. Memory changes through handlers and optional exponential decay.
 
 Time is a grid k·h, k = 0 through T/h inclusive. The step h is positive. T, input changes, timers, deadlines, link delays and pulse widths must be exact multiples of h, representable as nonnegative signed 32-bit tick counts. Schedule at most one change per undriven input per tick. Half-lives are positive and need not be grid-aligned.
 

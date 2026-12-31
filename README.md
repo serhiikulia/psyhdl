@@ -1,4 +1,4 @@
-# PsyHDL 1.1.0-rc.2
+# PsyHDL 1.1.0-rc.3
 
 **PsyHDL** — предметно-орієнтована мова для створення й симуляції моделей психічних процесів.
 
@@ -34,13 +34,17 @@ gcc -std=c23 -O2 -ffp-contract=off build/c/emotional_state.c -lm -o build/c/emot
 ./build/c/emotional_state
 ```
 
-## Population networks (main branch)
+## Long-term recovery
+
+Run `./psy view examples/war_recovery.psy` for a two-year civilian recovery scenario. Use `min`, `h`, `day`, `week` and `year` in durations. One year is 365 days. CSV timestamps and rates remain in seconds and per second respectively.
+
+## Population networks
 
 Run `./psy studio examples/war.psy` for a civilian community during wartime or `./psy view examples/social/network.psy` for a minimal example. In the simulation results, select a signal and press Play to follow its values across the network. [Мережі й цивільна взаємодопомога](docs/uk/social.md#мережі).
 
 ## Social simulation
 
-[Сім соціальних сценаріїв](docs/uk/social.md) in `examples/social/` cover family feedback, emotional contagion, conflicting information, reputation, informal leadership, group formation and isolation. Run `./psy view examples/social/family.psy` from source. These examples use the current main branch.
+[Сім соціальних сценаріїв](docs/uk/social.md) in `examples/social/` cover family feedback, emotional contagion, conflicting information, reputation, informal leadership, group formation and isolation. Run `./psy view examples/social/family.psy` from source.
 
 ## PsyHDL Scenarios
 
@@ -81,11 +85,11 @@ All coefficient values in bundled psychological examples are illustrative and un
 
 Run the full suite with `CC=gcc ./gradlew clean test` or `CC=clang ./gradlew clean test`. Native parity tests compile selected examples, then compare its Java and C traces. GitHub Actions runs both GCC 14 and Clang 18 on Linux.
 
-The extension in `editors/vscode` provides .psy syntax highlighting, bracket pairing and snippets. Install the packaged VSIX from the release or run `code --install-extension psyhdl-1.0.0.vsix`. It does not run models.
+The extension in `editors/vscode` provides .psy syntax highlighting, bracket pairing and snippets. Install the packaged VSIX from the release or run `code --install-extension psyhdl-1.1.0.vsix`. It does not run models.
 
 ## Release packaging
 
-After any clean build, run `npx @vscode/vsce package --out ../../build/psyhdl-1.0.0.vsix` from `editors/vscode` with the root build directory present. Run `./gradlew stageRelease` from the repository root with JDK 25. The archives, independently versioned extension and SHA256SUMS appear in `build/release`.
+After any clean build, run `npx @vscode/vsce package --out ../../build/psyhdl-1.1.0.vsix` from `editors/vscode` with the root build directory present. Run `./gradlew stageRelease` from the repository root with JDK 25. The archives, independently versioned extension and SHA256SUMS appear in `build/release`.
 
 ## License
 

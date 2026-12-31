@@ -30,6 +30,12 @@ record SocialGraph(String group, String signal, int size, List<Edge> edges) {
         }
         double gain = factors.getOrDefault("trust", 1.0) * factors.getOrDefault("influence", 1.0)
                     * factors.getOrDefault("affinity", 1.0);
+        if (s.period != null) {
+            double period = Compiler.seconds(s.period).doubleValue();
+            require(period > 0 && Double.isFinite(period) && Double.isFinite(gain / period),
+                    s.period, "Expected a positive finite spread period");
+            gain /= period;
+        }
         String source = s.source == null ? "level" : s.source.getText();
         String target = s.destination == null ? "level" : s.destination.getText();
         var random = new Random(seed);

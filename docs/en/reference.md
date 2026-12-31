@@ -1,4 +1,4 @@
-# PsyHDL 1.0 quick reference
+# PsyHDL 1.1 quick reference
 
 [Specification](specification.md) · [Tutorial](tutorial.md) · [Ukrainian](../uk/reference.md)
 
@@ -57,7 +57,7 @@ Handlers use a shared pre-handler snapshot. State and memory increments are summ
 
 ## Types, imports and experiments
 
-`type Name = real [min..max];` declares a file-local alias. Use `clamp` to saturate or `strict` to fail. `time` values use s or ms. There is no full dimensional analysis.
+`type Name = real [min..max];` declares a file-local alias. Use `clamp` to saturate or `strict` to fail. `time` values use ms, s, min, h, day, week or year. A week is 7 days and a year is fixed at 365 days. There is no full dimensional analysis.
 
 Imports use `import package.Type;`. The `psy.` namespace is bundled. Local paths are relative to the entry file’s parent. Libraries contain imports, type aliases and one component.
 
@@ -83,3 +83,7 @@ Conditions support comparisons, `&&`, `||`, `!`, parentheses and `fired(event)`.
 ./psy studio model.psy
 ./psy compile model.psy --target c
 ```
+
+## Network rates
+
+`spread offered -> support per 1week;` adds the weighted neighbor mean divided by 604800 to the derivative of support. The default period is one second. The period must be positive. See [the community examples](../uk/social.md).

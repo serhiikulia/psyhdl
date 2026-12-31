@@ -19,7 +19,7 @@ test {
     inputs.property('nativeCompiler', System.getenv('CC') ?: 'cc')
 }
 
-version = '1.1.0-rc.2'
+version = '1.1.0-rc.3'
 // ANTLR generates sources at build time. Ship only its runtime with the application.
 configurations.runtimeClasspath.exclude group: 'org.antlr', module: 'antlr4'
 jar { manifest { attributes('Implementation-Version': project.version) } }
@@ -52,7 +52,7 @@ tasks.register('stageRelease', Sync) {
     into dir
     from tasks.named('distZip'), tasks.named('distTar'), sourceBundle
     // The editor package has its own version.
-    def vsix = layout.buildDirectory.file('psyhdl-1.0.0.vsix')
+    def vsix = layout.buildDirectory.file('psyhdl-1.1.0.vsix')
     from vsix
     doFirst {
         if (!vsix.get().asFile.isFile()) throw new GradleException('Package the VSIX first (see README).')

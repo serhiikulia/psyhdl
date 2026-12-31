@@ -77,7 +77,7 @@ final class Compiler {
             var dist = setting == null ? decl.distribution() : setting.distribution();
             var type = hierarchy.type(decl);
             var duration = setting == null ? decl.duration() : setting.duration();
-            require(type.time() == (decl.duration() != null), decl, "Expected time with s/ms only for time parameters");
+            require(type.time() == (decl.duration() != null), decl, "Only time parameters take duration literals");
             require(type.time() == (duration != null), setting == null ? decl : setting, "Unit mismatch for " + name);
             if (duration != null) {
                 times.put(name, duration);
@@ -356,8 +356,18 @@ final class Compiler {
         return times.get(name);
     }
 
-    private static BigDecimal seconds(DurationContext ctx) {
-        return new BigDecimal(ctx.NUM().getText()).movePointLeft(ctx.unit.getText().equals("ms") ? 3 : 0);
+    static BigDecimal seconds(DurationContext ctx) {
+        var value = new BigDecimal(ctx.NUM().getText());
+        return switch (ctx.unit.getText()) {
+            case "ms" -> value.movePointLeft(3);
+            case "s" -> value;
+            case "min" -> value.multiply(BigDecimal.valueOf(60));
+            case "h" -> value.multiply(BigDecimal.valueOf(3600));
+            case "day" -> value.multiply(BigDecimal.valueOf(86400));
+            case "week" -> value.multiply(BigDecimal.valueOf(604800));
+            case "year" -> value.multiply(BigDecimal.valueOf(31536000));
+            default -> throw new IllegalArgumentException("Unknown time unit");
+        };
     }
 
     private static int tick(DurationContext ctx, BigDecimal step) {

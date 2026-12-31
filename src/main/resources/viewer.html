@@ -63,7 +63,10 @@ const first = series.get(1), last = first.length - 1;
 let start = 0, span = last, cursor = 0, pinned = false;
 const canvas = $('plot'), ctx = canvas.getContext('2d');
 const fmt = n => Number(n.toPrecision(5)).toString();
-$('info').textContent = first[last][0] + ' с · ' + first.length + ' відліків · ' + names.length + ' сигналів';
+const [timeScale,timeUnit] = first[last][0] >= 86400 ? [86400,'д'] :
+    first[last][0] >= 3600 ? [3600,'год'] : [1,'с'];
+const timeLabel = i => fmt(first[i][0]/timeScale)+' '+timeUnit;
+$('info').textContent = timeLabel(last) + ' · ' + first.length + ' відліків · ' + names.length + ' сигналів';
 if (multi) {
     $('runs').style.display = 'flex';
     for (const id of series.keys()) {
@@ -158,7 +161,7 @@ function draw() {
         $('nodeValue').textContent=graph.group+focusNode+' · '+fmt(row[columns[focusNode]]);
     }
     if ($('secondary').value) rows.push(series.get(+$('secondary').value));
-    $('cursor').textContent = (pinned ? '◆ ' : '') + 't = ' + first[cursor][0] + ' с';
+    $('cursor').textContent = (pinned ? '◆ ' : '') + 't = ' + timeLabel(cursor);
     $('window').max = last - span;
     $('window').value = start;
     $('window').disabled = span === last;
@@ -171,7 +174,7 @@ function draw() {
         ctx.fillRect(x(i),32,1,h);
         ctx.fillStyle = '#9aafc4';
         ctx.textAlign = j === ticks ? 'right' : 'center';
-        ctx.fillText(fmt(first[i][0])+'s',x(i),21);
+        ctx.fillText(timeLabel(i),x(i),21);
     }
     ctx.textAlign = 'left';
     if (!active.length) ctx.fillText('Виберіть сигнали',14,70);

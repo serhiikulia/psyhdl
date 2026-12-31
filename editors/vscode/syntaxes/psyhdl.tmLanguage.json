@@ -12,7 +12,7 @@
     },
     {
       "name": "constant.numeric.psyhdl",
-      "match": "\\b[0-9]+(?:\\.[0-9]+)?(?:ms|s|%)?"
+      "match": "\\b[0-9]+(?:\\.[0-9]+)?(?:ms|s|min|h|day|week|year|%)?"
     },
     {
       "name": "storage.type.psyhdl",
@@ -20,7 +20,7 @@
     },
     {
       "name": "keyword.control.psyhdl",
-      "match": "\\b(?:population|network|of|connect|randomly|spread|relationship|above|after|agent|always|assert|at|below|choose|clamp|continuous|crosses|d|decay|delay|dt|emit|environment|eventually|experiment|fired|for|half_life|import|initial|input|machine|memory|module|ms|normal|on|parameter|probability|pulse|real|repeat|run|s|seed|signal|state|step|strict|time|transition|type|weight|when|within)\\b"
+      "match": "\\b(?:per|population|network|of|connect|randomly|spread|relationship|above|after|agent|always|assert|at|below|choose|clamp|continuous|crosses|d|decay|delay|dt|emit|environment|eventually|experiment|fired|for|half_life|import|initial|input|machine|memory|module|ms|normal|on|parameter|probability|pulse|real|repeat|run|s|seed|signal|state|step|strict|time|transition|type|weight|when|within)\\b"
     },
     {
       "name": "keyword.operator.psyhdl",

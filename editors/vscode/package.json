@@ -2,7 +2,7 @@
   "name": "psyhdl",
   "displayName": "PsyHDL",
   "description": "Syntax highlighting and editing support for PsyHDL models (.psy).",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "serhiikulia",
   "license": "Apache-2.0",
   "repository": {"type":"git","url":"https://github.com/serhiikulia/psyhdl.git"},

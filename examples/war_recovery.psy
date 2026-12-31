@@ -1,0 +1,55 @@
+// Two illustrative years. Each tick is one day.
+// Shared shocks, individual losses and displacement, then reconstruction.
+agent Household {
+    input signal danger;
+    input signal rebuilding;
+    input signal bereavement;
+    input signal displaced;
+    parameter sensitivity = normal(0.8, 0.08);
+    state habituation: real [0..1] clamp = 0;
+    state alarm: real [0..1] clamp = 0;
+    state burden: real [0..1] clamp = 0;
+    state grief: real [0..1] clamp = 0;
+    state exhaustion: real [0..1] clamp = 0;
+    state belonging: real [0..1] clamp = 0.9;
+    state offered: real [0..1] clamp = 0.5;
+    state support: real [0..1] clamp = 0;
+    state functioning: real [0..1] clamp = 0.85;
+
+    continuous {
+        d(habituation)/dt = (danger - habituation) / 6week;
+        d(alarm)/dt = (danger * sensitivity * (1 - 0.6 * habituation) - alarm) / 3day;
+        d(burden)/dt = (danger + 0.4 * displaced) * (1 - burden) / 16week
+                     - (0.5 + support + rebuilding) * burden / 1year;
+        d(grief)/dt = bereavement * (1 - grief) / 2day - (1 + support) * grief / 26week;
+        d(exhaustion)/dt = (alarm + burden + grief) * (1 - exhaustion) / 8week
+                         - (0.3 + support + rebuilding) * exhaustion / 12week;
+        d(belonging)/dt = (1 - belonging) * (0.3 + support + rebuilding) / 12week
+                        - displaced * belonging / 4week;
+        d(offered)/dt = (belonging * (1 - exhaustion) - offered) / 1week;
+        d(support)/dt = -support / 1week;
+        d(functioning)/dt = ((1 - exhaustion) * (0.5 + 0.5 * belonging) - functioning) / 4week;
+    }
+}
+
+population Home[20] of Household;
+network Community {
+    input signal danger;
+    input signal rebuilding;
+    connect Home randomly probability 0.25;
+    spread offered -> support per 1week;
+    relationship { trust = 0.9; influence = 0.85; affinity = 0.95; }
+}
+
+experiment Recovery for Community {
+    seed 42;
+    at 2week danger = 0.85;
+    at 8week Home0.displaced = 1;
+    at 12week Home3.bereavement = 1;
+    at 13week Home3.bereavement = 0;
+    at 30week danger = 0.45;
+    at 1year danger = 0;
+    at 1year rebuilding = 0.7;
+    at 60week Home0.displaced = 0;
+    run 2year step 1day;
+}
