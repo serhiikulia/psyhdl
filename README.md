@@ -9,6 +9,17 @@
 - [Формальна граматика EBNF](docs/PsyHDL.ebnf)
 - [Releases and downloads](https://github.com/serhiikulia/psyhdl/releases)
 
+## Цільова аудиторія · Who is PsyHDL for?
+
+| Кому стане в пригоді · Audience | З чого почати · Starting point |
+|---|---|
+| Дослідникам психології та когнітивних наук · Psychology and cognitive science researchers | [Зміна переконань](examples/beliefs.psy) · Explore how feedback changes expectations. |
+| Студентам і викладачам · Students and educators | [Перший експеримент](docs/uk/tutorial.md) · Change one parameter and compare the resulting curves. |
+| Дослідникам соціальних систем · Computational social scientists | [Соціальні мережі](examples/social/network.psy) · Explore how a signal spreads between agents. |
+| Розробникам мов і симуляторів · Language and simulation developers | [Граматика ANTLR](src/main/antlr/Psy.g4) · Trace how a model becomes [standalone C23](src/main/java/psy/CGenerator.java). |
+
+Приклади ілюструють гіпотези й не призначені для психологічної діагностики. The examples illustrate modeling hypotheses and are not validated for clinical assessment.
+
 ## Requirements
 
 User distribution requires JDK 25. Source builds use the checked Gradle Wrapper. Native C23 tests also need a C23 compiler such as GCC or Clang.
