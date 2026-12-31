@@ -1,0 +1,39 @@
+// Two versions of the same argument. Only one pair takes a break.
+agent Speaker {
+    input signal provocation;
+    input signal criticism;
+    input signal break_time;
+    state anger: real [0..1] clamp = 0;
+    state trust: real [0..1] clamp = 0.9;
+    continuous {
+        d(anger)/dt = (provocation + criticism) * (1 - break_time) - anger;
+        d(trust)/dt = 0.06 * (0.9 - trust) - 0.2 * criticism * trust;
+    }
+    when anger crosses above 0.45 { emit retort; }
+}
+
+environment Argument {
+    input signal spark;
+    input signal pause;
+    Speaker alex;
+    Speaker sam;
+    Speaker alex_paused;
+    Speaker sam_paused;
+
+    spark -> alex.provocation;
+    spark -> alex_paused.provocation;
+    pause -> alex_paused.break_time;
+    pause -> sam_paused.break_time;
+    alex.retort -> sam.criticism delay 1s pulse 1s;
+    sam.retort -> alex.criticism delay 1s pulse 1s;
+    alex_paused.retort -> sam_paused.criticism delay 1s pulse 1s;
+    sam_paused.retort -> alex_paused.criticism delay 1s pulse 1s;
+}
+
+experiment ArgumentWithBreak for Argument {
+    at 1s spark = 1;
+    at 2s spark = 0;
+    at 6s pause = 1;
+    at 10s pause = 0;
+    run 20s step 100ms;
+}

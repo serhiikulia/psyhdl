@@ -1,0 +1,65 @@
+// Friendship and romantic interest are independent.
+// The same person clarifies their intentions at different times in two timelines.
+agent Friend {
+    input signal conversation;
+    parameter romantic_interest = 0;
+    state warmth = 0;
+    continuous {
+        d(warmth)/dt = 0.9 - warmth;
+    }
+    when conversation crosses above 0.5 { emit clarify; }
+}
+
+agent Admirer {
+    input signal kindness;
+    input signal answer;
+    input signal stated_interest;
+    parameter attraction = 0.9;
+    memory informed = 0;
+    state expectation: real [0..1] clamp = 0;
+    state disappointment: real [0..1] clamp = 0;
+    state friendship: real [0..1] clamp = 0;
+
+    machine outlook {
+        initial Friends;
+        state Friends;
+        state Hopeful;
+        state Adjusting;
+        state Accepted;
+        transition Friends -> Hopeful when expectation > 0.5 && informed < 0.5;
+        transition Friends -> Adjusting when informed > 0.5;
+        transition Hopeful -> Adjusting when informed > 0.5;
+        transition Adjusting -> Accepted when disappointment < 0.1;
+    }
+    continuous {
+        d(expectation)/dt = 0.4 * ((1 - informed) * kindness * attraction
+                            + informed * stated_interest - expectation);
+        d(disappointment)/dt = -0.2 * disappointment;
+        d(friendship)/dt = 0.2 * (kindness - friendship);
+    }
+    when answer crosses above 0.5 { emit understood; }
+    on understood {
+        informed += 1 - informed;
+        disappointment += (1 - informed) * expectation * (1 - stated_interest);
+    }
+}
+
+environment TwoTimelines {
+    Friend early;
+    Friend late;
+    Admirer first;
+    Admirer second;
+
+    early.warmth -> first.kindness;
+    late.warmth -> second.kindness;
+    early.romantic_interest -> first.stated_interest;
+    late.romantic_interest -> second.stated_interest;
+    early.clarify -> first.answer delay 100ms pulse 500ms;
+    late.clarify -> second.answer delay 100ms pulse 500ms;
+}
+
+experiment UnrequitedInterest for TwoTimelines {
+    at 2s early.conversation = 1;
+    at 10s late.conversation = 1;
+    run 30s step 100ms;
+}

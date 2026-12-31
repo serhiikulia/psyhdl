@@ -1,0 +1,47 @@
+// Illustrative threshold model of an intense emotional episode.
+agent Response {
+    input signal trigger;
+    input signal relief;
+    parameter load = 0.1;
+    state arousal: real [0..1] clamp = 0;
+    state regulation: real [0..1] clamp = 1;
+
+    machine phase {
+        initial Calm;
+        state Calm;
+        state Tense;
+        state Affect;
+        state Recovery;
+        transition Calm -> Tense when arousal > 0.4;
+        transition Tense -> Affect when arousal > 0.8 && regulation < 0.45;
+        transition Tense -> Calm when arousal < 0.3;
+        transition Affect -> Recovery when arousal < 0.5;
+        transition Recovery -> Calm when arousal < 0.3 && regulation > 0.8;
+    }
+
+    continuous {
+        d(arousal)/dt = trigger * (0.6 + load) - arousal - 0.4 * relief;
+        d(regulation)/dt = 0.5 * (1 - regulation) - 0.45 * arousal + 0.2 * relief;
+    }
+    when phase.Affect crosses above 0.5 { emit onset; }
+    when phase.Recovery crosses above 0.5 { emit easing; }
+}
+
+environment Comparison {
+    input signal pressure;
+    input signal respite;
+    Response rested;
+    Response overloaded { load = 0.5; }
+    pressure -> rested.trigger;
+    pressure -> overloaded.trigger;
+    respite -> rested.relief;
+    respite -> overloaded.relief;
+}
+
+experiment EmotionalEpisode for Comparison {
+    at 1s pressure = 1;
+    at 7s pressure = 0;
+    at 7s respite = 1;
+    at 9s respite = 0;
+    run 16s step 100ms;
+}

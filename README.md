@@ -38,6 +38,9 @@ gcc -std=c23 -O2 -ffp-contract=off build/c/emotional_state.c -lm -o build/c/emot
 
 | Example | Demonstrates |
 |---|---|
+| [`examples/conflict.psy`](examples/conflict.psy) | Reciprocal criticism with and without a break |
+| [`examples/affect.psy`](examples/affect.psy) | Arousal, regulation and recovery under different loads |
+| [`examples/friendzone.psy`](examples/friendzone.psy) | Unrequited interest and timing of clarification |
 | [`examples/attachment.psy`](examples/attachment.psy) | Attachment and reciprocal feedback · [Прив’язаність](docs/uk/personality.md#привязаність) |
 | [`examples/defenses.psy`](examples/defenses.psy) | Five hypothetical defenses, tension and trust · [Захисні механізми](docs/uk/personality.md#захисні-механізми) |
 | [`examples/beliefs.psy`](examples/beliefs.psy) | Interpretation, evidence and emotional learning · [Переконання](docs/uk/personality.md#переконання) |
